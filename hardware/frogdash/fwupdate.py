@@ -60,6 +60,18 @@ MODULES = (
 METH_ON_BUS_SILENT = ('ESP32 board not answering firmware commands',
                       'The ESP32 board is on the bus but does not answer firmware commands, so it cannot be updated from here. '
                       'Flash WaterMethPrototypeV2 to it once by USB')
+# Modules that come as more than one board, each with its own image: (key, label, file on
+# the Pi). The first is the default. The water/meth controller is the DevKitC-1 prototype
+# (watermeth-latest) or the rev D PCB (WaterMethPCBFrogDash.bin in watermeth-pcb-latest,
+# kept on the Pi as watermeth-pcb). The PCB refuses the prototype's image (its END answers
+# CHECK_FAILED: the board mark is missing); the prototype would take the PCB's image and
+# drive the wrong pins, so the dash will not send it to a board that sends the prototype's
+# knock frame (0x30B: no knock input on the PCB).
+BOARDS = {'watermeth': (('prototype', 'Prototype (DevKitC-1)', 'watermeth'),
+                        ('pcb', 'PCB (rev D)', 'watermeth-pcb'))}
+CHECK_FAILED = 5
+PCB_ON_PROTOTYPE = ('This controller sends the knock frame only the prototype board sends: '
+                    'the PCB image would drive the wrong pins on it. Set the board to Prototype')
 MAX_IMAGE = 0x330000
 QUERY_EVERY_S = 20
 BLOCK_TRIES = 8
@@ -167,6 +179,38 @@ class ModuleFirmware:
         self.pace, self.clean, self.need = START_PACE, 0, CLEAN_TO_SPEED_UP
         self._image = (None, None, 'Firmware updates are not available here')   # (files' fingerprint, manifest, data or reason)
         self._looked = None
+        self.boards = BOARDS.get(name, ())   # Its boards, when it comes as more than one
+        self.board = self.boards[0][0] if self.boards else None
+        self.suggest = None          # A board whose image to offer after this one's was refused
+        self.saved = lambda: None    # Set by Firmware: keeps the board choice
+
+    @property
+    def file(self):
+        """The image's name on the Pi: the module's own, or its board's."""
+        return next((file for key, _, file in self.boards if key == self.board), self.name)
+
+    def board_label(self, key=None):
+        return next((label for k, label, _ in self.boards if k == (key or self.board)), '')
+
+    def choose(self, board):
+        """Which board this module is, so which image it gets. An error text, or None."""
+        if board not in (key for key, _, _ in self.boards):
+            return 'Unknown board'
+        if self.busy() or self.blocked():
+            return 'A module is being updated or restarted'
+        if board != self.board:
+            self.board, self._looked = board, None
+            self.saved()
+            self.log('info', f'{self.label}: board set to {self.board_label()}')
+        if self.suggest == board or self.job['state'] == 'failed':
+            self.job = {'state': 'idle', 'message': '', 'progress': 0.0}
+        self.suggest = None
+        return None
+
+    def prototype_heard(self):
+        """The water/meth controller sends the knock frame (0x30B), which only the prototype's
+        firmware does: the PCB has no knock input."""
+        return self.name == 'watermeth' and self.state.controls.live('knock.hook.flags', 0x30B, 3) is not None
 
     # ---- what the dash knows ----
     def observe(self, data):
@@ -210,13 +254,14 @@ class ModuleFirmware:
         now = self.state.clock()
         if fresh or self._looked is None or now - self._looked >= 5:
             self._looked = now
+            file = self.file
             try:
-                seen = tuple((stat.st_mtime_ns, stat.st_size) for stat in
-                             ((self.folder / f'{self.name}.{kind}').stat() for kind in ('json', 'bin')))
+                seen = (file, *((stat.st_mtime_ns, stat.st_size) for stat in
+                                ((self.folder / f'{file}.{kind}').stat() for kind in ('json', 'bin'))))
             except OSError:
-                seen = ()
+                seen = (file,)
             if seen != self._image[0]:
-                self._image = (seen, *load_image(self.folder, self.name))
+                self._image = (seen, *load_image(self.folder, file))
         return self._image[1], self._image[2]
 
     def snapshot(self):
@@ -242,7 +287,12 @@ class ModuleFirmware:
                 'on_trial': bool(answered and self.flags & ON_TRIAL), 'available': manifest['build'] if manifest else None,
                 'available_version': version, 'installed_version': version if answered and manifest and not new else None,
                 'can_install': bool(manifest) and answered and not self.busy() and not self.blocked(),
-                'new': new, 'note': note, 'short': short, 'job': dict(self.job)}
+                'new': new, 'note': note, 'short': short, 'job': dict(self.job),
+                # A module that comes as more than one board: which it is set to, and which
+                # image to offer after this one's was refused.
+                **({'board': self.board, 'boards': [{'key': key, 'label': label} for key, label, _ in self.boards],
+                    'board_label': self.board_label(), 'suggest_board': self.suggest,
+                    'suggest_label': self.board_label(self.suggest) if self.suggest else None} if self.boards else {})}
 
     # ---- talking to the module ----
     async def send(self, payload):
@@ -306,11 +356,14 @@ class ModuleFirmware:
             return 'CAN is disconnected'
         if rolling(self.state):
             return 'Stop the car first: the module does nothing else while it is being updated'
+        if self.board == 'pcb' and self.prototype_heard():
+            return PCB_ON_PROTOTYPE
         manifest, data = self.available(fresh=True)
         if not manifest:
             return data
         while not self.replies.empty():
             self.replies.get_nowait()
+        self.suggest = None
         self.job = {'state': 'running', 'message': 'Starting', 'progress': 0.0}
         self.task = asyncio.create_task(self.install(manifest, data))
         return None
@@ -400,6 +453,12 @@ class ModuleFirmware:
             reply = await self.ask(command(END, target, zlib.crc32(data).to_bytes(4, 'big')), ack(END), 20.0, tries=1)
             if not reply:
                 raise Failure(f'The {self.label.lower()} did not answer after the transfer: its old firmware is still in place')
+            if reply[3] == CHECK_FAILED and self.boards and self.board == self.boards[0][0] and len(self.boards) > 1:
+                # Every block arrived intact, so the image itself was refused: most likely the
+                # other board, which takes only its own image (the PCB checks for its mark).
+                self.suggest = self.boards[1][0]
+                raise Failure(f'The {self.label.lower()} refused the {self.board_label().lower()} image (its check failed) and keeps its old firmware. '
+                              f'It is probably the {self.board_label(self.suggest)}: switch to its image and install again')
             if reply[3] != OK:
                 raise Failure(f'The {self.label.lower()} {STATUS.get(reply[3], "refused the image")}: its old firmware is still running')
             # It restarts into the new image, on trial. Confirm it only once it answers as that
@@ -571,13 +630,43 @@ QUIET = {'gateway': ('comfort', 'sensor gateway'), 'taillights': ('taillights',)
 class Firmware:
     """Every module that takes firmware over CAN. One update at a time."""
 
-    def __init__(self, state, folder, sleep=asyncio.sleep, modules=MODULES):
+    def __init__(self, state, folder, sleep=asyncio.sleep, modules=MODULES, boards=None):
         self.sleep = sleep
+        self.boards_file = boards   # {module: board} kept across restarts (firmware-boards.json)
         from . import protocol
         self.modules = {name: ModuleFirmware(state, folder, name, label, target, sleep, title, warning, *silent)
                         for name, label, title, target, warning, *silent in modules if protocol.has_module(name)}
+        chosen = self.load_boards()
         for module in self.modules.values():
             module.blocked = lambda module=module: any(other.busy() for other in self.modules.values() if other is not module)
+            module.saved = self.save_boards
+            if chosen.get(module.name) in (key for key, _, _ in module.boards):
+                module.board = chosen[module.name]
+
+    def load_boards(self):
+        try:
+            chosen = json.loads(self.boards_file.read_text(encoding='utf-8')) if self.boards_file else {}
+        except (OSError, ValueError):
+            return {}
+        return chosen if isinstance(chosen, dict) else {}
+
+    def save_boards(self):
+        if not self.boards_file:
+            return
+        chosen = {name: module.board for name, module in self.modules.items() if module.boards}
+        try:
+            temporary = self.boards_file.with_name(self.boards_file.name + '.tmp')
+            temporary.write_text(json.dumps(chosen) + '\n', encoding='utf-8')
+            temporary.replace(self.boards_file)
+        except OSError:
+            pass   # Kept until the dash restarts.
+
+    def choose(self, name, board):
+        """Set which board a module is (which image it gets). An error text, or None."""
+        module = self.modules.get(name) if isinstance(name, str) else None
+        if not module or not module.boards:
+            return 'Unknown module'
+        return module.choose(board)
 
     def observe(self, data):
         for module in self.modules.values():   # Each takes only the answers that name it.
@@ -615,7 +704,10 @@ class Firmware:
         result = self.snapshot()
         module = self.modules.get('watermeth')
         if module and result['watermeth']['installed'] is None and self.meth_on_bus(module):
-            result['watermeth']['short'], result['watermeth']['note'] = METH_ON_BUS_SILENT
+            short, note = METH_ON_BUS_SILENT
+            if module.board == 'pcb':   # The PCB's own first flash is its Frogdash build.
+                note = note.replace('WaterMethPrototypeV2', 'WaterMethPCBFrogDash')
+            result['watermeth']['short'], result['watermeth']['note'] = short, note
         return result
 
     async def run(self):

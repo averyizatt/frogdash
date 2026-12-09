@@ -24,6 +24,8 @@ LIB=${FROGDASH_LIB:-/usr/local/lib/frogdash}
 GATEWAY_FW_URL=${FROGDASH_GATEWAY_FW_URL:-https://github.com/averyizatt/DIYComfortControlModule/releases/download/gateway-latest}
 TAILLIGHT_FW_URL=${FROGDASH_TAILLIGHT_FW_URL:-https://github.com/averyizatt/CustomTaillights/releases/download/taillights-latest}
 WATERMETH_FW_URL=${FROGDASH_WATERMETH_FW_URL:-https://github.com/averyizatt/DIYWaterMethInjection/releases/download/watermeth-latest}
+# The water/meth controller PCB (rev D) has its own image, in a release of its own.
+WATERMETH_PCB_FW_URL=${FROGDASH_WATERMETH_PCB_FW_URL:-https://github.com/averyizatt/DIYWaterMethInjection/releases/download/watermeth-pcb-latest}
 # TunerStudio MS for Linux, from its publisher. The archive must match this SHA-256.
 TS_URL=${FROGDASH_TS_URL:-https://www.tunerstudio.com/downloads2/TunerStudioMS_v3.3.01.tar.gz}
 TS_SHA=${FROGDASH_TS_SHA:-4f4781a6ff90127ef36672cc43d3edc78c4f61ef682dca38a02f9e17e652517f}
@@ -634,7 +636,8 @@ fi
 # A new module is one more firmware_file line.
 firmware=$STATE/firmware
 field() { sed -n "s/.*\"$1\": *\"\([0-9a-zA-Z]*\)\".*/\1/p" "$2" 2>/dev/null | head -n 1; }
-firmware_file() {  # name, step name, release URL
+firmware_file() {  # name on the Pi, step name, release URL, and the release's file name when not <name>-firmware
+    asset=${4:-$1-firmware}
     on_pi=$(field build "$firmware/$1.json")
     [ -f "$firmware/$1.bin" ] || on_pi=""
     if ! is_online; then
@@ -645,7 +648,7 @@ firmware_file() {  # name, step name, release URL
     fi
     work=$(mktemp -d)
     doing "$2: looking for a newer build"
-    fetch "$3/$1-firmware.json" "$work/$1.json" 60
+    fetch "$3/$asset.json" "$work/$1.json" 60
     newest=$(field build "$work/$1.json"); sum=$(field sha256 "$work/$1.json")
     if [ -z "$newest" ] || [ ${#sum} != 64 ]; then
         if [ -n "$on_pi" ]; then step "$2" ok "Build $on_pi is on the Pi (the published list could not be read)"
@@ -653,7 +656,7 @@ firmware_file() {  # name, step name, release URL
         fi
     elif [ -n "$on_pi" ] && [ "$sum" = "$(field sha256 "$firmware/$1.json")" ]; then
         step "$2" ok "Build $on_pi is the newest"
-    elif fetch "$3/$1-firmware.bin" "$work/$1.bin" && [ "$(sha256sum "$work/$1.bin" | cut -c1-64)" = "$sum" ]; then
+    elif fetch "$3/$asset.bin" "$work/$1.bin" && [ "$(sha256sum "$work/$1.bin" | cut -c1-64)" = "$sum" ]; then
         # The image first, its manifest last: the dash only offers an image whose manifest matches it.
         mkdir -p "$firmware" && chmod 755 "$firmware" && rm -f "$firmware/$1.json" &&
             cp "$work/$1.bin" "$firmware/$1.bin" && cp "$work/$1.json" "$firmware/$1.json" &&
@@ -671,6 +674,8 @@ module_firmware "${FD_GATEWAY:-1}" gateway "Gateway firmware file" "$GATEWAY_FW_
 module_firmware "${FD_TAILLIGHTS:-1}" taillights "Taillight firmware file" "$TAILLIGHT_FW_URL"
 # For the ESP32 water/meth board, installed over CAN from the dash.
 module_firmware "${FD_WATERMETH:-1}" watermeth "Water/meth firmware file" "$WATERMETH_FW_URL"
+# And for the PCB: both are kept, so the dash can send either (its board setting chooses).
+module_firmware "${FD_WATERMETH:-1}" watermeth-pcb "Water/meth PCB firmware file" "$WATERMETH_PCB_FW_URL" WaterMethPCBFrogDash
 
 # --- Phone hotspot: the dash's own Wi-Fi network for logs, faults and updates from a phone ---
 # Off until switched on under Controls > Wi-Fi. Made on a Wi-Fi adapter the dash cam does

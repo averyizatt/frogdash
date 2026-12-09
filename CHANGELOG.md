@@ -14,6 +14,12 @@ on the Firmware page shows the version it runs and the version available.
 
 ## Unreleased
 
+- **Water/meth PCB firmware over CAN:** the water/meth row under Software & power has a
+  **Board** button (Prototype / PCB). With PCB set, Install sends `WaterMethPCBFrogDash`
+  from the `watermeth-pcb-latest` release, which Update now now downloads beside the
+  prototype's image. If the prototype's image is refused (check failed), the button offers
+  the PCB's. The PCB image is never sent to a controller that sends the prototype's knock
+  frame.
 - **Screen editor:** press and hold any gauge, **+ New gauge**: any reading the dash has on
   it (the ECU's, a custom ECU's, car signals, sensors), with its name, range and decimals.
   **Edit this gauge** sets warning zones on any gauge: outside them it turns red, and the

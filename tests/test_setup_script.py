@@ -282,7 +282,7 @@ class SetupScriptTests(unittest.TestCase):
                                                          '--interface can0 --log-dir /var/lib/frogdash/logs --no-engine-runtime'))
         for name in ('GPS service', 'Clock from GPS'):
             self.assertEqual(steps[name], ('skipped', 'No GPS in this car (system profile)'), name)
-        for name in ('Gateway firmware file', 'Taillight firmware file', 'Water/meth firmware file'):
+        for name in ('Gateway firmware file', 'Taillight firmware file', 'Water/meth firmware file', 'Water/meth PCB firmware file'):
             self.assertEqual(steps[name], ('skipped', 'Not in this car (system profile)'), name)
         self.assertEqual(steps['Screen and start-up'][0], 'skipped')
         self.assertNotIn('frogdash_screen.py', self.log('python.log'))
@@ -337,7 +337,7 @@ class SetupScriptTests(unittest.TestCase):
         self.assertTrue(self.log('systemctl.log').rstrip().endswith('restart frogdash.service'))   # Last: its new permission.
         self.assertIn('-aG dialout foxbody', self.log('usermod.log'))
         self.assertIn('try-restart frogdash-console@foxbody.service', self.log('systemctl.log'))
-        for name in ('Gateway firmware file', 'Taillight firmware file', 'Water/meth firmware file', 'Clock from GPS',
+        for name in ('Gateway firmware file', 'Taillight firmware file', 'Water/meth firmware file', 'Water/meth PCB firmware file', 'Clock from GPS',
                      'TunerStudio: Java and display', 'TunerStudio: program'):
             self.assertEqual(steps[name][0], 'waiting', name)
             self.assertIn('press Update now', steps[name][1])
@@ -378,6 +378,16 @@ class SetupScriptTests(unittest.TestCase):
         self.assertEqual(self.run_setup('online')[2]['Water/meth firmware file'][0], 'done')
         self.assertEqual(load_image(folder, 'watermeth')[1], b'water/meth image')
         self.assertIn('DIYWaterMethInjection/releases/download/watermeth-latest', (ROOT / 'tools/frogdash_setup.sh').read_text(encoding='utf-8'))
+        # The PCB's image too, from its own release and under its own name there, kept beside it.
+        self.assertEqual(steps['Water/meth PCB firmware file'], ('waiting', 'No firmware has been published yet'))
+        pcb = b'water/meth PCB image'
+        (self.fake / 'dl-WaterMethPCBFrogDash.bin').write_bytes(pcb)
+        (self.fake / 'dl-WaterMethPCBFrogDash.json').write_text(json.dumps(
+            {'build': '5e6f7081', 'size': len(pcb), 'sha256': hashlib.sha256(pcb).hexdigest()}))
+        self.assertEqual(self.run_setup('online')[2]['Water/meth PCB firmware file'][0], 'done')
+        self.assertEqual(load_image(folder, 'watermeth-pcb')[1], pcb)
+        self.assertEqual(load_image(folder, 'watermeth')[1], b'water/meth image')       # The prototype's untouched.
+        self.assertIn('DIYWaterMethInjection/releases/download/watermeth-pcb-latest', (ROOT / 'tools/frogdash_setup.sh').read_text(encoding='utf-8'))
         steps['Gateway firmware file'] = ('done', 'Downloaded build 1a2b3c4d: install it under Dash management, Software and power')
         self.assertIn('Downloaded build 1a2b3c4d', steps['Gateway firmware file'][1])
         manifest, image = load_image(folder, 'gateway')        # Exactly what the dash's installer accepts.
@@ -398,6 +408,9 @@ class SetupScriptTests(unittest.TestCase):
         self.publish_firmware()
         self.publish_firmware(b'taillight image', '4d5e6f70', 'taillights')
         self.publish_firmware(b'water/meth image', '5e6f7081', 'watermeth')
+        self.publish_firmware(b'water/meth PCB image', '5e6f7081', 'WaterMethPCBFrogDash')
+        for kind in ('bin', 'json'):   # Published under the build's own name, not <name>-firmware.
+            (self.fake / f'dl-WaterMethPCBFrogDash-firmware.{kind}').rename(self.fake / f'dl-WaterMethPCBFrogDash.{kind}')
         (self.etc / 'default').mkdir(parents=True, exist_ok=True)   # As Debian's chrony leaves it
         (self.etc / 'default/chrony').write_text('# Options to pass to chronyd\nDAEMON_OPTS="-F 1"\n', newline='\n')
         said, _, steps = self.run_setup('online')

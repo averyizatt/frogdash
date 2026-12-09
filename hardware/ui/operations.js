@@ -168,10 +168,12 @@
     row = el('li'); row.id = `fw-row-${m.name}`;
     row.innerHTML = `<div class="sw-row-main"><strong></strong><small id="fw-detail-${m.name}"></small><div class="sw-bar" hidden><i></i></div></div>` +
       `<span class="sw-pill" id="fw-state-${m.name}"></span><button type="button" id="fw-install-${m.name}" hidden></button>` +
-      `<button type="button" id="fw-restart-${m.name}" class="sw-restart" hidden>Restart</button>`;
+      `<button type="button" id="fw-restart-${m.name}" class="sw-restart" hidden>Restart</button>` +
+      `<button type="button" id="fw-board-${m.name}" class="sw-board" hidden></button>`;
     row.querySelector('strong').textContent = m.title.replace(/ firmware$/, '');
-    row.querySelector('button:not(.sw-restart)').onclick = () => installFirmware(m.name);
+    row.querySelector(`#fw-install-${m.name}`).onclick = () => installFirmware(m.name);
     row.querySelector('.sw-restart').onclick = () => installFirmware(m.name, 'restart');
+    row.querySelector('.sw-board').onclick = () => chooseBoard(m.name);
     $('firmware-modules').append(row);
     return row;
   }
@@ -200,7 +202,27 @@
       restart.hidden = !(m.can_restart || (m.job.state === 'running' && restarting));
       restart.disabled = running || !m.can_restart;
       if (firmwareArmed !== m.name + ':restart') restart.textContent = m.job.state === 'running' && restarting ? 'Restarting…' : 'Restart';
+      // A module that comes as more than one board (the water/meth prototype or PCB): which
+      // image it gets. After the image was refused, the other board's is offered here.
+      const board = $(`fw-board-${m.name}`);
+      board.hidden = !(m.boards && m.boards.length > 1);
+      board.disabled = running;
+      board.dataset.offer = m.suggest_board ? 'yes' : '';
+      if (m.boards) board.textContent = m.suggest_board ? `Use ${m.suggest_label} image` : `Board: ${m.board_label}`;
     }
+  }
+  // Which board a module is: the offered one, else the next in its list. Nothing is sent to
+  // the module; its Install then sends that board's image.
+  async function chooseBoard(name) {
+    const m = (latest.firmware || {})[name];
+    if (!m || !m.boards) return;
+    const keys = m.boards.map(b => b.key), board = m.suggest_board || keys[(keys.indexOf(m.board) + 1) % keys.length];
+    try {
+      const response = await fetch('/firmware', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({module: name, action: 'board', board})});
+      if (!response.ok) firmwareHold[name] = {text: (await response.text()).slice(0, 200), until: performance.now() + 6000};
+      else latest.firmware = await response.json();
+    } catch { firmwareHold[name] = {text: 'The dash did not answer', until: performance.now() + 6000}; }
+    renderFirmware();
   }
   // Install or restart: two presses each, like Undo, so a stray press does nothing.
   async function installFirmware(name, action = 'install') {

@@ -450,12 +450,15 @@ def create_app(state, adapter=None, connectivity=None):
         if request.method == 'POST':
             try:
                 body = await request.json()
-                valid = isinstance(body, dict) and body.get('module') in state.firmware.modules and body.get('action') in ('install', 'restart')
+                valid = isinstance(body, dict) and body.get('module') in state.firmware.modules and body.get('action') in ('install', 'restart', 'board')
             except (ValueError, TypeError):
                 valid = False
             if not valid:
-                raise web.HTTPBadRequest(text='Expected a known module and action: install or restart')
-            error = (state.firmware.restart if body['action'] == 'restart' else state.firmware.start)(body['module'])
+                raise web.HTTPBadRequest(text='Expected a known module and action: install, restart or board')
+            if body['action'] == 'board':   # Which board it is, so which image it gets (the water/meth PCB).
+                error = state.firmware.choose(body['module'], body.get('board'))
+            else:
+                error = (state.firmware.restart if body['action'] == 'restart' else state.firmware.start)(body['module'])
             if error:
                 raise web.HTTPConflict(text=error)
         return web.json_response(state.firmware.snapshot_shown(), headers={'Cache-Control': 'no-store'})
@@ -1462,7 +1465,7 @@ def main():
             parser.error(f'Invalid camera option: {exc}')
     if not args.replay:
         state.helpers = Helpers(args.data_dir)
-        state.firmware = Firmware(state, args.data_dir / 'firmware')
+        state.firmware = Firmware(state, args.data_dir / 'firmware', boards=args.data_dir / 'firmware-boards.json')
         state.github = GitHubLink(args.data_dir)
         # can0 taken down and up again when it stops receiving with the key on (canwatch.py).
         state.can_watch = CanWatch(state, args.data_dir)

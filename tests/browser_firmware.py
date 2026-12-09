@@ -101,6 +101,24 @@ async def main(browser_path):
                     assert await page.locator('#fw-state-watermeth').inner_text() == 'Not answering'
                     feed.cancel()
                     await asyncio.gather(feed, return_exceptions=True)
+                # The water/meth controller's board (prototype or PCB) chooses its image; one press each way.
+                meth = state.firmware.modules['watermeth']
+                board = page.locator('#fw-board-watermeth')
+                assert await board.inner_text() == 'Board: Prototype (DevKitC-1)'
+                assert await page.locator('#fw-board-gateway').is_hidden()          # One board only: no choice.
+                await board.click()
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: PCB (rev D)'")
+                assert meth.board == 'pcb'
+                await board.click()
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: Prototype (DevKitC-1)'")
+                # After the PCB refused the prototype's image, the same button offers the PCB's.
+                meth.suggest, meth.job = 'pcb', {'state': 'failed', 'message': 'refused', 'progress': 0.0}
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Use PCB (rev D) image'")
+                assert await board.get_attribute('data-offer') == 'yes'
+                await board.click()
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: PCB (rev D)'")
+                assert (meth.board, meth.suggest, meth.job['state']) == ('pcb', None, 'idle')
+                meth.choose('prototype')
                 assert await page.locator('#fw-install-gateway').is_hidden()
                 await module.query()
                 await page.wait_for_function("document.getElementById('fw-state-gateway').textContent === 'New build ready'")

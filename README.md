@@ -105,7 +105,12 @@ Frogdash was developed in a turbocharged Foxbody Mustang, where it has run since
 Open-source ESP32 boards from this project, each in its own repository. The dash controls
 them and installs their firmware over CAN.
 - **[Water/methanol injection](https://github.com/averyizatt/DIYWaterMethInjection):** arm,
-  pump test, progressive flow by boost, failsafes, a black box of its last seconds.
+  pump test, progressive flow by boost, failsafes, a black box of its last seconds. Two
+  boards, each with its own firmware image: the DevKitC-1 prototype (`watermeth-latest`) and
+  the rev D PCB (`WaterMethPCBFrogDash` in `watermeth-pcb-latest`). The water/meth row under
+  **Dash management → Software & power** has a **Board** button that sets which image the
+  dash installs; if the prototype's image is refused, the same button offers the PCB's.
+  See [Firmware updates](docs/firmware-updates.md#the-watermeth-controllers-two-boards).
 - **Knock monitor:** live knock energy, events and the sensor's spectrum.
 - **[Taillights](https://github.com/averyizatt/CustomTaillights):** shows, styles, colours
   and timing for LED taillights, mirrored on screen.
@@ -176,7 +181,7 @@ turbo four. This is what is in it, all working today (Frogdash 1.1):
 | Power | PiSugar 3 Plus behind an ignition-switched 5 V supply: it shuts the Pi down cleanly at key-off |
 | Sensor gateway | ESP32-S3 DevKitC-1 ([DIYComfortControlModule](https://github.com/averyizatt/DIYComfortControlModule)): reads the fuel sender (through a divider) and the vehicle speed sensor (8000 pulses per mile), sends them on `0x500`; interior lights |
 | Taillights | ESP32 LED taillight controller ([CustomTaillights](https://github.com/averyizatt/CustomTaillights)): wired to the car's brake, turn, running and reverse lamp wires, it drives the LEDs and tells the dash on `0x100` |
-| Water/meth | ESP32-S3 DevKitC-1 with an MCP2515 module and a MOSFET pump driver ([DIYWaterMethInjection](https://github.com/averyizatt/DIYWaterMethInjection)): progressive injection by boost, a measured 160 ml/min nozzle |
+| Water/meth | ESP32-S3 DevKitC-1 with an MCP2515 module and a MOSFET pump driver ([DIYWaterMethInjection](https://github.com/averyizatt/DIYWaterMethInjection)): progressive injection by boost, a measured 160 ml/min nozzle. Or the rev D PCB (XIAO ESP32-S3): set **Board: PCB** on its firmware row |
 | Wheel | The cruise-control buttons on the wheel, read by the gateway as a resistor ladder, drive the menus |
 
 So in this car the turn signals and brake reach the dash because the taillight board is

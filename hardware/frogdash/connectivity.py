@@ -242,12 +242,12 @@ class TransferPortal:
             if request.method == 'POST':
                 try:
                     body = await request.json()
-                    valid = isinstance(body, dict) and body.get('module') in firmware.modules and body.get('action') == 'install'
+                    valid = isinstance(body, dict) and body.get('module') in firmware.modules and body.get('action') in ('install', 'board')
                 except (ValueError, TypeError):
                     valid = False
                 if not valid:
-                    raise web.HTTPBadRequest(text='Expected a known module and action: install')
-                error = firmware.start(body['module'])
+                    raise web.HTTPBadRequest(text='Expected a known module and action: install or board')
+                error = firmware.choose(body['module'], body.get('board')) if body['action'] == 'board' else firmware.start(body['module'])
                 if error:
                     raise web.HTTPConflict(text=error)
             return web.json_response(self.firmware_status())

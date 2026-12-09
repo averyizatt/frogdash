@@ -105,6 +105,37 @@ The water/meth row distinguishes telemetry from firmware-update replies:
 
 Both current pulse firmware and earlier ESP32 PWM firmware use the same updater.
 
+### The water/meth controller's two boards
+
+The water/meth controller is either the DevKitC-1 prototype or the rev D PCB (XIAO
+ESP32-S3). Each has its own image, built from the same commit:
+
+| Board | Release | File on the Pi |
+|---|---|---|
+| Prototype (DevKitC-1), `WaterMethPrototypeV2` | `watermeth-latest`: `watermeth-firmware.bin` and `.json` | `firmware/watermeth.bin` |
+| PCB (rev D), `WaterMethPCBFrogDash` | `watermeth-pcb-latest`: `WaterMethPCBFrogDash.bin` and `.json` | `firmware/watermeth-pcb.bin` |
+
+**Update now** downloads both (steps *Water/meth firmware file* and *Water/meth PCB
+firmware file*). The water/meth row has a **Board** button: a press switches between
+*Prototype (DevKitC-1)* and *PCB (rev D)*. Nothing is sent to the controller; its next
+**Install** sends that board's image. The choice is kept in `firmware-boards.json` in the
+dash's data folder; without it the dash sends the prototype's image, as before.
+
+- **The PCB refuses the prototype's image:** it takes only an image carrying its board mark,
+  so the transfer runs to the end and the check answers *check failed*; the PCB keeps its
+  firmware. The dash then says the controller is probably the PCB, and the Board button
+  reads **Use PCB (rev D) image**. Press it, then **Install**.
+- **The prototype would take the PCB's image** (it checks no mark) and drive the wrong pins.
+  So the dash will not send the PCB image to a controller that sends the knock frame
+  (`0x30B`), which only the prototype's firmware does: it says to set the board back to
+  Prototype instead.
+- A PCB that is on the bus but does not answer firmware commands is told to be flashed
+  with `WaterMethPCBFrogDash` once by USB.
+
+The PCB image needs its manifest (`WaterMethPCBFrogDash.json`: build, size, SHA-256) in the
+release, like every module's. Until the water/meth repository's workflow publishes it, the
+step reads *No firmware has been published yet* and the PCB has nothing to install.
+
 The first flash of the ESP32 board is by USB from VS Code. It then reports build
 `00000000`, and the published build is offered over it on this line.
 
