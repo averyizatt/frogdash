@@ -99,6 +99,11 @@ def channels():
         Channel('meth.flow_ml_min', 'Meth flow', 'ml/min'),
         Channel('meth.dose_pct', 'Meth % of fuel', '%'),
         Channel('meth.iat_change_c', 'MAT change while injecting', 'F', 1.8),
+        # The water/meth PCB's own readings (extension 11).
+        Channel('meth.line_psi', 'Meth line pressure', 'psi'),
+        Channel('meth.pump_amps', 'Meth pump current', 'A'),
+        Channel('meth.supply_v', 'Meth board supply', 'V'),
+        Channel('meth.board_flow_ml_min', 'Meth flow (board)', 'ml/min', digits=0),
         Channel('fuel.sender_pct', 'Fuel sender undamped', '%'),
         Channel('vehicle.speed_kph', 'Vehicle Speed', 'MPH', 1 / 1.609344),
         Channel('gps.altitude_m', 'Altitude', 'm'),

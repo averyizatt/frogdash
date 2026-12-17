@@ -1,4 +1,4 @@
-# Shared CAN contract: schema 2 plus Frogdash extension 10
+# Shared CAN contract: schema 2 plus Frogdash extension 11
 
 `include/can_contract/can_protocol.h` preserves the complete existing CCM and
 taillight schema-2 header and appends the Frogdash extension. Existing IDs,

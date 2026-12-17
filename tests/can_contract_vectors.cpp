@@ -59,6 +59,24 @@ int main() {
     emit("meth_box_data1", packMethBlackBoxData(1, box, 20));
     emit("meth_box_data2", packMethBlackBoxData(2, box, 20));
   }
+  // Extension 11: the water/meth PCB's readings and checks, its active codes, and its commands.
+  {
+    MethBoardStatus b;
+    b.line_psi = 152.5f; b.pump_amps = 6.2f; b.supply_v = 13.8f; b.flow_ml_min = 410.0f;
+    b.flags = meth_board_flag::VALVE_OPEN | meth_board_flag::LINE_LEAK;
+    b.keyon = meth_board_keyon::NO_PRESSURE; b.warnings = 3; b.faults = 1;
+    emit("meth_board", packMethBoardStatus(b));
+    emit("meth_board_empty", packMethBoardStatus(MethBoardStatus()));
+    const uint8_t active[3] = {7, 27, 25};
+    emit("meth_codes", packMethBoardCodes(active, 3));
+  }
+  {
+    EnginePressureNode n;
+    n.oil_psi = 62.4f; n.fuel_psi = -1.0f; n.sequence = 7;
+    emit("pressure_node", packEnginePressureNode(n));
+  }
+  emit("meth.bench", packMethBench(100, meth_bench_flag::VALVE));
+  emit("meth.relearn", packMethRelearnPumpCurrent());
   emit("meth.arm", packMethArm(true));
   emit("meth.test", packMethManualTest(25));
   emit("meth.stop", packMethStopManualTest());

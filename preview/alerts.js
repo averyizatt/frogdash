@@ -38,7 +38,7 @@
   const NAMES = {'engine.rpm': 'Engine speed', 'engine.oil_pressure_psi': 'Oil pressure', 'engine.fuel_pressure_psi': 'Fuel pressure',
     'engine.boost_kpa': 'Boost', 'engine.afr': 'Air/fuel ratio', 'ecu.afr_target': 'AFR target', 'engine.coolant_c': 'Coolant',
     'ecu.iat_c': 'Intake air', 'vehicle.battery_v': 'Battery', 'vehicle.fuel_pct': 'Fuel level', 'engine.ego_correction_pct': 'Fuel correction',
-    'ecu.knock_retard_deg': 'Knock retard', 'meth.tank_pct': 'Water/meth tank', 'meth.state': 'Water/meth', 'knock.energy': 'Knock level',
+    'ecu.knock_retard_deg': 'Knock retard', 'meth.tank_pct': 'Water/meth tank', 'meth.state': 'Water/meth', 'meth.codes_text': 'Water/meth codes', 'knock.energy': 'Knock level',
     'ecu.sync_loss_count': 'Sync losses', 'lighting.parking_brake': 'Parking brake'};
   const KIND_OF = {'engine.oil_pressure_psi': 'pressure', 'engine.fuel_pressure_psi': 'pressure', 'engine.boost_kpa': 'boost',
     'engine.coolant_c': 'temp', 'ecu.iat_c': 'temp', 'engine.rpm': 'rpm', 'vehicle.fuel_pct': 'pct', 'meth.tank_pct': 'pct',

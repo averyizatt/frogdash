@@ -23,6 +23,8 @@ import re
 import time
 from pathlib import Path
 
+from .protocol import METH_CHECK_CODES
+
 CATALOGUE_PATH = Path(__file__).resolve().parents[1] / 'ui' / 'alert-rules.json'
 CATALOGUE = json.loads(CATALOGUE_PATH.read_text(encoding='utf-8'))
 RULES = {rule['key']: rule for rule in CATALOGUE['rules']}
@@ -269,6 +271,20 @@ class Specials:
             rose = self.sync_count is not None and count > self.sync_count
             self.sync_count = count
             return rose
+        if name == 'meth_check':
+            # The water/meth PCB's own checks (can_protocol.h extension 11): the key-on pump
+            # check found no pressure, the line leaks down after a stop, or the pump draws well
+            # off its usual current. None from a controller that does not send them.
+            keyon = live(snapshot, 'meth.keyon')
+            if keyon is None:
+                return None
+            return keyon == 'NO_PRESSURE' or any(live(snapshot, 'meth.' + k) for k in ('line_leak', 'current_high', 'current_low'))
+        if name == 'meth_codes':
+            # Any other trouble code the PCB has active (its checks have meth_check, the tank WMI-02).
+            codes = live(snapshot, 'meth.codes')
+            if codes is None:
+                return None
+            return any(code not in METH_CHECK_CODES + ('T25',) for code in codes.split())
         raise ValueError(f'Unknown special alert {name}')
 
 

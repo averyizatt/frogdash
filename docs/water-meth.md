@@ -364,6 +364,11 @@ Additive: no existing message changed.
 | `0x302` code `0x0A` | ESP32 board | Once after each start: why it started (the chip's reset reason) and what it did (extension 8) |
 | `0x310` | ESP32 board | After a reset nobody asked for: its black box, the last 10 s, a header and the samples seven bytes a frame (extension 9) |
 | `0x301` cmd `0x13` | Dash | The black box arrived: stop sending it (extension 9) |
+| `0x311` | Water/meth PCB | Every 0.25 s: line pressure to 6553 psi, pump current, 12 V supply, flow, valve, bench test, its checks, how many codes are active (extension 11) |
+| `0x312` | Water/meth PCB | Every 1 s and at once on a change: the active trouble codes, the first seven (extension 11) |
+| `0x301` cmd `0x08` | Dash | Bench test: pump %, then 1 valve open, 2 prime the line; 0 switches it off (extension 11) |
+| `0x301` cmd `0x09` | Dash | Relearn the pump's usual current (extension 11) |
+| `0x313` | Engine pressure node | Every 0.25 s: oil and fuel pressure in tenths of a psi (`FFFF` no reading), valid bits, a frame count. The PCB puts both in its `0x303` (extension 12) |
 
 Extension 5 adds settings 18 and 19 (lowest and highest pump duty) and a drive-type
 byte in each setting report. The earlier ESP32 PWM drive is 1, reporting duty as
@@ -384,3 +389,19 @@ window in 10 ms, reset reason, data frames, 16-bit sum of the bytes) and data fr
 `ii` + seven bytes, oldest sample first, ten bytes a sample as `black_box.h` in
 DIYWaterMethInjection lays them out. The dash checks the sum, writes each record once, and
 answers `0x301 0x13`; the board tries six times, five seconds apart.
+
+Extension 11 (December 2026) is the water/meth PCB's own readings and checks, which the
+older frames cannot carry: `0x303` keeps line pressure in half-psi steps in one byte, so it
+stops at 127.5 psi. `0x311`: bytes 0-1 line pressure in tenths of a psi (big-endian; `FFFF`
+no reading), 2 pump current in tenths of an amp, 3 the 12 V supply in tenths of a volt, 4
+flow in tens of ml/min, 5 fluid left in % (`FF` not counted: the dash counts the tank), 6
+flags (1 valve open, 2 bench test, 4 priming, 8 the line leaks down after a stop, 16 pump
+current well over its usual, 32 well under) with the key-on pump check in bits 6-7 (0 not
+run, 1 passed, 2 no pressure, 3 running), 7 active warnings (low four bits) and faults (high
+four). `0x312`: how many codes are active, then the first seven by number, as
+`meth_board_code::TABLE` in the contract and `include/diag.h` on the board list them. The
+dash shows them on Controls > Water / meth (the **Water/meth board** card, shown only while
+the PCB sends `0x311`), logs line pressure, current, supply and flow, and has two alerts:
+WMI-04 for the pump and line checks, WMI-05 for any other board code. The bench test runs
+only disarmed, parked, with no fault; the board ends it after 30 s (a prime after 10 s, or
+once the line pressure holds steady).

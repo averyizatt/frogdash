@@ -25,6 +25,7 @@ FLOW = 'UNKNOWN OK LOW_FLOW NO_FLOW'
 COMFORT = 'BOOT RUN WARN FAULT CONFIG'
 HOLD = 'NONE DISARMED BELOW_BOOST RPM_LOW RPM_MISSING AIR_COLD TEMP_SENSOR RESTING TANK_LOW FAULT DOSE_LIMIT'
 METH_COMMANDS = {1: 'ARM', 2: 'PUMP_TEST', 3: 'PUMP_STOP', 4: 'BOOST_START', 6: 'CLEAR_FAULTS', 7: 'RESTART',
+                 8: 'BENCH', 9: 'RELEARN_PUMP_CURRENT',
                  0x10: 'SETTING', 0x11: 'TUNE_ACTION', 0x40: 'KNOCK_ENABLE', 0x41: 'KNOCK_THRESHOLD',
                  0x42: 'KNOCK_MULTIPLIER', 0x43: 'KNOCK_MIN_RPM', 0x44: 'KNOCK_MIN_MAP', 0x45: 'KNOCK_HOLD',
                  0x46: 'KNOCK_LEVEL_GAIN', 0x47: 'KNOCK_CENTER', 0x48: 'KNOCK_BANDWIDTH', 0x49: 'KNOCK_AUTO_FREQUENCY',
@@ -169,6 +170,21 @@ MESSAGES = [
         sig('on_ms', 'u16@4', unit='ms', key='meth.on_ms', mux=[3]), sig('period_ms', 'u16@6', unit='ms', key='meth.period_ms', mux=[3]),
         sig('pre_temp_c', 's16@1', .1, unit='C', key='meth.pre_temp_c', mux=[4]),
         sig('post_temp_c', 's16@3', .1, unit='C', key='meth.post_temp_c', mux=[4]), sig('temps_valid', 'u8@5', mux=[4])]),
+    (0x311, 'METH_BOARD_STATUS', 8, 'WATERMETH', 'Water/meth PCB readings and checks (extension 11); 0xFF / 0xFFFF: no reading', [
+        sig('line_psi', 'u16@0', .1, unit='psi', key='meth.line_psi'), sig('pump_amps', 'u8@2', .1, unit='A', key='meth.pump_amps'),
+        sig('supply_v', 'u8@3', .1, unit='V', key='meth.supply_v'),
+        sig('flow_ml_min', 'u8@4', 10, unit='ml/min', key='meth.board_flow_ml_min'),
+        sig('fluid_left_pct', 'u8@5', unit='%', key='meth.fluid_left_pct'),
+        *bits(6, 'meth', 'valve_open', 'bench', 'priming', 'line_leak', 'current_high', 'current_low'),
+        # Key-on pump check, bits 6-7: 0 not run, 1 passed, 2 no pressure, 3 running.
+        sig('keyon_bit0', 'bit@6.6'), sig('keyon_bit1', 'bit@6.7'),
+        sig('warning_count', 'nib@7.0', key='meth.warning_count'), sig('fault_count', 'nib@7.4', key='meth.fault_count')]),
+    (0x312, 'METH_BOARD_CODES', 8, 'WATERMETH', 'Water/meth PCB active trouble codes (extension 11): count, then the first seven', [
+        sig('code_count', 'u8@0', key='meth.code_count'), *[sig(f'code{n + 1}', f'u8@{n + 1}') for n in range(7)]]),
+    (0x313, 'ENGINE_PRESSURE_NODE', 8, 'WATERMETH', 'Engine pressure node: oil and fuel (extension 12); 0xFFFF: no reading', [
+        sig('oil_psi', 'u16@0', .1, unit='psi', key='pressure_node.oil_psi'),
+        sig('fuel_psi', 'u16@2', .1, unit='psi', key='pressure_node.fuel_psi'),
+        *bits(4, None, 'oil_valid', 'fuel_valid'), sig('sequence', 'u8@5', key='pressure_node.sequence')]),
     (0x500, 'GATEWAY_SENSORS', 8, 'GATEWAY', 'Sensor gateway: speed, engine speed, fuel', [
         sig('speed_kph', 'u16@0', .1, unit='km/h', key='vehicle.speed_kph'), sig('rpm', 'u16@2', unit='rpm', key='gateway.rpm'),
         sig('fuel_raw', 'u16@4', key='gateway.fuel_raw'), sig('fuel_pct', 'u8@6', unit='%', key='vehicle.fuel_pct'),

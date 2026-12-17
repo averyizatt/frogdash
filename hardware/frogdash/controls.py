@@ -21,6 +21,10 @@ COMMANDS = {
     "meth.clear_faults": (0x301, 0x06, None, None, True),
     # The water/meth controller restarts on this (can_protocol.h extension 7); busy (status 4) while pumping.
     "meth.restart": (0x301, 0x07, None, None, True),
+    # Water/meth PCB only (can_protocol.h extension 11). Bench test: value = pump % << 8 | flags
+    # (1 valve open, 2 prime the line); 0 switches it off. It stops by itself after 30 s.
+    "meth.bench": (0x301, 0x08, 0, (100 << 8) | 3, True),
+    "meth.relearn": (0x301, 0x09, None, None, True),
     # Pulse tuning (can_protocol.h extension 4), acknowledged on 0x30F. setting = key << 16 | value;
     # tune_action = 0 save, 1 revert, 2 defaults, 3 report.
     "meth.setting": (0x301, 0x10, 1 << 16, (19 << 16) | 0xFFFF, True),
@@ -76,6 +80,7 @@ PARKED_LIGHTING = ('lighting.show', 'lighting.demo', 'lighting.override', 'light
 LABELS = {
     'meth.arm': 'water/meth mode', 'meth.restart': 'restart', 'meth.test': 'pump test', 'meth.stop': 'pump test stop',
     'meth.boost': 'boost start', 'meth.clear_faults': 'fault clear request',
+    'meth.bench': 'bench test', 'meth.relearn': 'pump current relearn',
     'meth.setting': 'water/meth setting', 'meth.tune_action': 'water/meth settings action',
     'knock.enable': 'knock monitor mode', 'knock.threshold': 'knock threshold offset',
     'knock.multiplier': 'knock multiplier', 'knock.clear_events': 'knock event reset',
@@ -191,7 +196,7 @@ class Controls:
     def reason(self, action, value=None):
         if self.state.mode != 'socketcan': return 'Controls are disabled during replay'
         if not self.state.connected or self.sender is None: return 'CAN is disconnected'
-        stop = action == 'meth.stop' or (action == 'meth.arm' and value == 0)
+        stop = action == 'meth.stop' or (action in ('meth.arm', 'meth.bench') and value == 0)
         if stop: return None  # Always allow an explicit stop/disarm on an open bus.
         if self.state.operations.restoring: return 'Configuration restore recovery pending'
         if action.startswith('knock.') and self.knock_built_out(): return KNOCK_BUILT_OUT
@@ -217,6 +222,11 @@ class Controls:
                 return 'Water/meth firmware without pulse tuning: flash the current firmware'
             if action == 'meth.restart' and rolling(self.state):
                 return 'Stop the car first'
+            if action in ('meth.bench', 'meth.relearn') and self.live('meth.supply_v', 0x311) is None:
+                return 'Needs the water/meth PCB with current firmware'
+            if action == 'meth.bench':
+                if mode != 'OFF': return 'Disarm water/meth first'
+                if rolling(self.state): return 'Stop the car first: the bench test is for a parked car'
             if action in ('meth.test', 'meth.boost') and mode != 'OFF':
                 return 'Disarm water/meth first'
             if action == 'meth.test':
@@ -245,6 +255,7 @@ class Controls:
     def status(self):
         reasons = {name: self.reason(name, 1 if name == 'meth.arm' else None) for name in COMMANDS}
         reasons['meth.disarm'] = self.reason('meth.arm', 0)
+        reasons['meth.bench_off'] = self.reason('meth.bench', 0)
         return {'reasons': reasons, 'pending': self.pending['action'] if self.pending else None,
                 'knock_built_out': self.knock_built_out(),
                 'interior': {'upper': self.interior[1], 'lower': self.interior[2]},
@@ -289,7 +300,7 @@ class Controls:
             if status == 0 and applied == pending['value']:
                 pending['future'].set_result(('acknowledged', f'Controller accepted {LABELS[pending["action"]]}'))
             elif status == 3:
-                rejected = pending['action'] == 'meth.test' and applied == 0
+                rejected = pending['action'] in ('meth.test', 'meth.bench') and applied == 0
                 pending['future'].set_result(('rejected' if rejected else 'adjusted', f'Controller applied value {applied}' + ('; test refused' if rejected else ' (clamped)')))
             elif status in (1, 2):
                 pending['future'].set_result(('rejected', 'Controller rejected command: ' + ('unsupported' if status == 1 else 'invalid length')))
@@ -326,7 +337,7 @@ class Controls:
             raise ValueError('Override sides must each be a light state from 0 to 6')
         if action == 'lighting.custom' and not self.valid_custom(value):
             raise ValueError('Unknown custom animation')
-        stop = action in ('meth.stop', 'lighting.clear') or (action == 'meth.arm' and value == 0)
+        stop = action in ('meth.stop', 'lighting.clear') or (action in ('meth.arm', 'meth.bench') and value == 0)
         reason = self.reason(action, value)
         if reason: raise ValueError(reason)
         now = self.state.clock()
@@ -345,7 +356,9 @@ class Controls:
         # Firmware with the settings extension acknowledges every 0x101 command on 0x103.
         ack = ack or (identifier == 0x101 and self.state.taillight.supported)
         future = asyncio.get_running_loop().create_future()
-        pending = {'future': future, 'code': code, 'value': value or 0, 'action': action}
+        # The bench test acknowledges the pump % it runs at: full for a prime.
+        expected = (100 if value & 2 else value >> 8) if action == 'meth.bench' else value or 0
+        pending = {'future': future, 'code': code, 'value': expected, 'action': action}
         self.pending = pending
         self.last_send = now
         if action == 'meth.test':
@@ -434,6 +447,7 @@ class Controls:
         if action == 'lighting.override': return bytes([code, value >> 4, value & 15])
         if action == 'interior.light': return bytes([value >> 32, (value >> 24) & 0xFF, (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF, 1])
         if action in ('lighting.setting', 'meth.setting'): return bytes([code, value >> 16, (value >> 8) & 0xFF, value & 0xFF])
+        if action == 'meth.bench': return bytes([code, value >> 8, value & 0xFF])
         if action == 'lighting.color': return bytes([code, value >> 24, (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF])
         if action == 'lighting.action': return bytes([code, value >> 8, value & 0xFF])
         if action == 'lighting.text': return b''

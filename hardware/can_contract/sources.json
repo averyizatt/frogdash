@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "extension_version": 10,
+  "extension_version": 11,
   "upstream_header_sha256": "e788343d14948985305261d4b031a65d8acd5f9f5b8ffbb3dd746007911be220",
   "repositories": {
     "DIYComfortControlModule": "bad4dcad41934b69a731579f245af1fcc5b7300d",

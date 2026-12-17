@@ -31,9 +31,57 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
         self.state.ingest(0x307, bytes([19, 20, 15, 180, 0, 0, 0, 0]))
         self.state.ingest(0x30E, bytes([1, 1, 80, 21, 30, 51, 18, 50]))   # The ESP32 controller's knock detail.
         self.state.ingest(0x100, bytes([1, 1, 2, 2, 255, 60, 0]))
+        self.state.ingest(0x311, bytes([0, 200, 0, 138, 0, 0xFF, 0, 0]))   # The water/meth PCB (extension 11)
 
     async def asyncTearDown(self):
         await self.controls.close()
+
+    async def test_water_meth_pcb_bench_test_and_relearn(self):
+        # Without the PCB's status frame (0x311) both are refused: the prototype has neither.
+        for key in [key for key in self.state.samples if key[1] == 0x311]:
+            del self.state.samples[key]
+        for action, value in (('meth.bench', 100 << 8), ('meth.relearn', None)):
+            with self.assertRaisesRegex(ValueError, 'water/meth PCB'):
+                await self.controls.execute(action, value)
+        self.refresh()
+        replies = []   # (status, applied) the board answers with
+
+        async def board(identifier, data):
+            self.sent.append((identifier, data))
+            status, applied = replies.pop(0)
+            self.state.ingest(0x30A, bytes([data[0], status, applied, 2]))
+        self.controls.attach(board)
+        self.controls.ready_at = 0
+        # Pump and valve: pump % then the flags; the board answers with the % it runs at.
+        replies.append((0, 100))
+        self.now += 2
+        self.refresh()
+        self.assertEqual((await self.controls.execute('meth.bench', (100 << 8) | 1))['status'], 'acknowledged')
+        self.assertEqual(self.sent[-1], (0x301, b'\x08\x64\x01'))
+        # Prime: the board runs the pump flat out whatever % was sent.
+        replies.append((0, 100))
+        self.now += 2
+        self.refresh()
+        self.assertEqual((await self.controls.execute('meth.bench', 2))['status'], 'acknowledged')
+        self.assertEqual(self.sent[-1], (0x301, b'\x08\x00\x02'))
+        # Refused by the board (a fault, the tank, the engine running): clamped to 0.
+        replies.append((3, 0))
+        self.now += 2
+        self.refresh()
+        self.assertEqual((await self.controls.execute('meth.bench', 50 << 8))['status'], 'rejected')
+        # Armed: refused here, but All off still goes.
+        self.now += 2
+        self.refresh(mode=1)
+        with self.assertRaisesRegex(ValueError, 'Disarm'):
+            await self.controls.execute('meth.bench', 100 << 8)
+        self.assertIsNone(self.controls.status()['reasons']['meth.bench_off'])
+        replies.append((0, 0))
+        self.assertEqual((await self.controls.execute('meth.bench', 0))['status'], 'acknowledged')
+        replies.append((0, 0))
+        self.now += 2
+        self.refresh(mode=1)
+        self.assertEqual((await self.controls.execute('meth.relearn'))['status'], 'acknowledged')
+        self.assertEqual(self.sent[-1], (0x301, b'\x09'))
 
     async def test_supported_payloads_acknowledgements_and_lighting_no_ack(self):
         for name, (identifier, code, low, high, ack) in COMMANDS.items():
@@ -46,7 +94,7 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             result = await self.controls.execute(name, value)
             payload = {'lighting.mode': b'\x05\x00\x00', 'lighting.show': b'\x05\x02\x00', 'lighting.demo': b'\x05\x03\x00',
                        'lighting.override': b'\x02\x00\x00', 'lighting.clear': b'\x03',
-                       'lighting.custom': b'\x04\x01\x00\x00\x00\x00'}.get(name) or (bytes([code]) if value is None else bytes([code, value]))
+                       'lighting.custom': b'\x04\x01\x00\x00\x00\x00', 'meth.bench': b'\x08\x00\x00'}.get(name) or (bytes([code]) if value is None else bytes([code, value]))
             self.assertEqual(self.sent[-1], (identifier, payload), name)
             self.assertEqual(result['status'], 'acknowledged' if ack else 'sent', name)
 

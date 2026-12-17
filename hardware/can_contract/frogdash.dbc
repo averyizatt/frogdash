@@ -267,6 +267,40 @@ BO_ 783 METH_TUNING: 8 WATERMETH
  SG_ ack_command m1 : 8|8@1+ (1,0) [0|0] "" Vector__XXX
  SG_ kind M : 0|8@1+ (1,0) [0|0] "" Vector__XXX
 
+BO_ 785 METH_BOARD_STATUS: 8 WATERMETH
+ SG_ fault_count : 60|4@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ warning_count : 56|4@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ keyon_bit1 : 55|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ keyon_bit0 : 54|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ current_low : 53|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ current_high : 52|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ line_leak : 51|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ priming : 50|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ bench : 49|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ valve_open : 48|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ fluid_left_pct : 40|8@1+ (1,0) [0|0] "%" Vector__XXX
+ SG_ flow_ml_min : 32|8@1+ (10,0) [0|0] "ml/min" Vector__XXX
+ SG_ supply_v : 24|8@1+ (0.1,0) [0|0] "V" Vector__XXX
+ SG_ pump_amps : 16|8@1+ (0.1,0) [0|0] "A" Vector__XXX
+ SG_ line_psi : 7|16@0+ (0.1,0) [0|0] "psi" Vector__XXX
+
+BO_ 786 METH_BOARD_CODES: 8 WATERMETH
+ SG_ code7 : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code6 : 48|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code5 : 40|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code4 : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code3 : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code2 : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code1 : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code_count : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 787 ENGINE_PRESSURE_NODE: 8 WATERMETH
+ SG_ sequence : 40|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ fuel_valid : 33|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ oil_valid : 32|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ fuel_psi : 23|16@0+ (0.1,0) [0|0] "psi" Vector__XXX
+ SG_ oil_psi : 7|16@0+ (0.1,0) [0|0] "psi" Vector__XXX
+
 BO_ 1280 GATEWAY_SENSORS: 8 GATEWAY
  SG_ fuel_valid : 58|1@1+ (1,0) [0|0] "" Vector__XXX
  SG_ rpm_valid : 57|1@1+ (1,0) [0|0] "" Vector__XXX
@@ -772,6 +806,26 @@ CM_ SG_ 783 post_temp_c "Dash: meth.post_temp_c";
 CM_ SG_ 783 hold "Dash: meth.hold";
 CM_ SG_ 783 pump_on "Dash: meth.pump_on";
 CM_ SG_ 783 pre_temp_c "Dash: meth.pre_temp_c";
+CM_ BO_ 785 "Water/meth PCB readings and checks (extension 11); 0xFF / 0xFFFF: no reading";
+CM_ SG_ 785 fault_count "Dash: meth.fault_count";
+CM_ SG_ 785 warning_count "Dash: meth.warning_count";
+CM_ SG_ 785 current_low "Dash: meth.current_low";
+CM_ SG_ 785 current_high "Dash: meth.current_high";
+CM_ SG_ 785 line_leak "Dash: meth.line_leak";
+CM_ SG_ 785 priming "Dash: meth.priming";
+CM_ SG_ 785 bench "Dash: meth.bench";
+CM_ SG_ 785 valve_open "Dash: meth.valve_open";
+CM_ SG_ 785 fluid_left_pct "Dash: meth.fluid_left_pct";
+CM_ SG_ 785 flow_ml_min "Dash: meth.board_flow_ml_min";
+CM_ SG_ 785 supply_v "Dash: meth.supply_v";
+CM_ SG_ 785 pump_amps "Dash: meth.pump_amps";
+CM_ SG_ 785 line_psi "Dash: meth.line_psi";
+CM_ BO_ 786 "Water/meth PCB active trouble codes (extension 11): count, then the first seven";
+CM_ SG_ 786 code_count "Dash: meth.code_count";
+CM_ BO_ 787 "Engine pressure node: oil and fuel (extension 12); 0xFFFF: no reading";
+CM_ SG_ 787 sequence "Dash: pressure_node.sequence";
+CM_ SG_ 787 fuel_psi "Dash: pressure_node.fuel_psi";
+CM_ SG_ 787 oil_psi "Dash: pressure_node.oil_psi";
 CM_ BO_ 1280 "Sensor gateway: speed, engine speed, fuel";
 CM_ SG_ 1280 fuel_pct "Dash: vehicle.fuel_pct";
 CM_ SG_ 1280 fuel_raw "Dash: gateway.fuel_raw";
@@ -1029,11 +1083,11 @@ VAL_ 256 right_state 0 "OFF" 1 "RUNNING" 2 "BRAKE" 3 "TURN" 4 "REVERSE" 5 "BRAKE
 VAL_ 256 left_state 0 "OFF" 1 "RUNNING" 2 "BRAKE" 3 "TURN" 4 "REVERSE" 5 "BRAKE_TURN" 6 "HAZARD" 7 "CUSTOM" 8 "SHOW" ;
 VAL_ 259 kind 1 "ACK" 2 "SETTING" 3 "COLOR" 4 "TEXT" 5 "STATUS" ;
 VAL_ 512 state 0 "BOOT" 1 "RUN" 2 "WARN" 3 "FAULT" 4 "CONFIG" ;
-VAL_ 769 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" ;
+VAL_ 769 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" ;
 VAL_ 768 flow 0 "UNKNOWN" 1 "OK" 2 "LOW_FLOW" 3 "NO_FLOW" ;
 VAL_ 768 state 0 "OFF" 1 "ARMED" 2 "SPRAYING" 3 "FAULT" 4 "TEST" ;
 VAL_ 778 status 0 "OK" 1 "UNSUPPORTED" 2 "BAD_LENGTH" 3 "CLAMPED" 4 "BUSY" ;
-VAL_ 778 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" ;
+VAL_ 778 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" ;
 VAL_ 782 kind 1 "AMPLIFIER" 2 "FREQUENCY" 3 "TONES" 4 "LISTEN" 5 "SPECTRUM" 6 "SPECTRUM_NORMAL" ;
 VAL_ 783 hold 0 "NONE" 1 "DISARMED" 2 "BELOW_BOOST" 3 "RPM_LOW" 4 "RPM_MISSING" 5 "AIR_COLD" 6 "TEMP_SENSOR" 7 "RESTING" 8 "TANK_LOW" 9 "FAULT" 10 "DOSE_LIMIT" ;
 VAL_ 783 kind 1 "ACK" 2 "SETTING" 3 "STATUS" 4 "AIR_TEMPS" ;

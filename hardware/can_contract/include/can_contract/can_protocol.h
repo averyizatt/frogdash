@@ -1488,6 +1488,221 @@ inline CanFrame packMethBlackBoxData(uint8_t index, const uint8_t* bytes, uint16
 namespace meth_drive {
 constexpr uint8_t PULSE = 2;      // Pump on a MOSFET, full on or off in pulses, each started softly
 }  // namespace meth_drive
+// Extension 11 (December 2026): the water/meth PCB's own readings and checks, which the
+// older frames cannot carry (0x303's line pressure stops at 127.5 psi). Sent by the PCB's
+// Frogdash build (DIYWaterMethInjection, WaterMethPCBFrogDash); the Nano and the ESP32
+// prototype send neither frame.
+//   ID_METH_BOARD_STATUS, every METH_BOARD_STATUS_TX_MS, DLC 8:
+//     B0-1  line pressure, psi x 10, big-endian; 0xFFFF no reading (no sensor, or it failed)
+//     B2    pump current, A x 10 (0..25.4); 0xFF no reading
+//     B3    12 V supply, V x 10 (under 6 V the board is on USB alone)
+//     B4    flow, ml/min / 10 (0..2540); 0xFF not known
+//     B5    fluid left, % of the tank (0..100); 0xFF not counted
+//     B6    meth_board_flag bits, with the key-on check's result in bits 6-7 (meth_board_keyon)
+//     B7    active board codes: warnings in the low nibble, faults in the high (each 15 at most)
+//   ID_METH_BOARD_CODES, every METH_BOARD_CODES_TX_MS and at once on a change, DLC 8:
+//     B0    how many codes are active; B1..B7 the first seven, as meth_board_code numbers, 0 after
+// Commands on 0x301, acknowledged on 0x30A like the others:
+//   meth_command::BENCH (DLC 3): B1 pump duty % (0 off), B2 meth_bench_flag bits. Disarmed,
+//     engine stopped, no fault; 30 s at most (prime: 10 s, or until the line pressure holds).
+//     Pump 0 with no flags switches the bench test off.
+//   meth_command::RELEARN_PUMP_CURRENT (DLC 1): forget the pump's usual current; learned again
+//     over the next 30 s of spraying.
+#define CAN_PROTOCOL_HAS_METH_BOARD_STATUS 1
+constexpr uint16_t ID_METH_BOARD_STATUS = 0x311;
+constexpr uint16_t ID_METH_BOARD_CODES = 0x312;
+constexpr uint16_t METH_BOARD_STATUS_TX_MS = 250;
+constexpr uint16_t METH_BOARD_CODES_TX_MS = 1000;
+namespace meth_command {
+constexpr uint8_t BENCH = 0x08;
+constexpr uint8_t RELEARN_PUMP_CURRENT = 0x09;
+}  // namespace meth_command
+namespace meth_bench_flag {
+constexpr uint8_t VALVE = 1 << 0;   // Valve open (with or without the pump)
+constexpr uint8_t PRIME = 1 << 1;   // Prime the line: pump flat out, valve open, until the pressure holds
+}  // namespace meth_bench_flag
+namespace meth_board_flag {
+constexpr uint8_t VALVE_OPEN = 1 << 0;
+constexpr uint8_t BENCH = 1 << 1;            // Bench test running
+constexpr uint8_t PRIMING = 1 << 2;
+constexpr uint8_t LINE_LEAK = 1 << 3;        // The line does not hold its pressure after a stop
+constexpr uint8_t CURRENT_HIGH = 1 << 4;     // Pump draws well over its usual (clogging filter or nozzle)
+constexpr uint8_t CURRENT_LOW = 1 << 5;      // Pump draws well under its usual (worn pump, air in the line)
+constexpr uint8_t KEYON_SHIFT = 6;
+constexpr uint8_t KEYON_MASK = 3 << 6;
+}  // namespace meth_board_flag
+namespace meth_board_keyon {
+constexpr uint8_t NOT_RUN = 0;     // Not yet, or skipped (no line sensor, engine running)
+constexpr uint8_t PASSED = 1;
+constexpr uint8_t NO_PRESSURE = 2;
+constexpr uint8_t RUNNING = 3;
+}  // namespace meth_board_keyon
+// The board's trouble codes (DIYWaterMethInjection include/diag.h; its tests check these
+// numbers and ids against it). severity: 0 information, 1 warning, 2 fault.
+#if !defined(ARDUINO_ARCH_AVR)   // Text tables stay out of the Nano's 2 KB of RAM
+namespace meth_board_code {
+struct Info { uint8_t code; const char* id; const char* text; uint8_t severity; };
+constexpr uint8_t COUNT = 30;   // Numbers 1..29
+constexpr Info TABLE[] = {
+    {1, "P01", "Pump short circuit", 2},
+    {2, "P02", "Pump over its current limit", 2},
+    {3, "P03", "Pump not connected", 2},
+    {4, "P04", "Pump switch stuck on", 2},
+    {5, "P05", "No line pressure at full drive", 2},
+    {6, "P06", "Line pressure too high (blocked nozzle or filter)", 2},
+    {7, "S07", "12 V supply low", 1},
+    {8, "S08", "12 V supply too high", 1},
+    {9, "S09", "Sensor 5 V supply out of range", 2},
+    {10, "S10", "Line pressure sensor open or shorted", 1},
+    {11, "S11", "MAP sensor open or shorted", 2},
+    {12, "S12", "Pump current reads high with the pump off", 1},
+    {13, "E13", "Engine data stopped arriving", 1},
+    {14, "E14", "Engine data out of range", 1},
+    {15, "E15", "CAN bus-off", 1},
+    {16, "W16", "Control pass late", 0},
+    {17, "W17", "Control stopped setting the pump", 2},
+    {18, "W18", "CAN task stopped running", 2},
+    {19, "W19", "Pump on longer than the longest spray", 2},
+    {20, "W20", "Output driver does not match", 2},
+    {21, "W21", "Settings failed their check", 2},
+    {22, "W22", "Memory low", 1},
+    {23, "R23", "Restarted after a crash or watchdog", 1},
+    {24, "R24", "Restarted after a supply dip", 1},
+    {25, "T25", "Tank low", 0},
+    {26, "P26", "Key-on pump check: no line pressure", 1},
+    {27, "P27", "Line does not hold pressure (valve or fitting leak)", 1},
+    {28, "P28", "Pump drawing well over its usual current", 1},
+    {29, "P29", "Pump drawing well under its usual current", 1},
+};
+}  // namespace meth_board_code
+#endif
+struct MethBoardStatus {
+  float line_psi = -1.0f;      // Under 0: no reading
+  float pump_amps = -1.0f;     // Under 0: no reading
+  float supply_v = 0.0f;
+  float flow_ml_min = -1.0f;   // Under 0: not known
+  int fluid_left_pct = -1;     // Under 0: not counted
+  uint8_t flags = 0;           // meth_board_flag, without the key-on bits
+  uint8_t keyon = meth_board_keyon::NOT_RUN;
+  uint8_t warnings = 0;
+  uint8_t faults = 0;
+};
+inline uint8_t methBoardByte(float value, float scale) {
+  const float x = value * scale + 0.5f;
+  return x <= 0.0f ? 0 : x >= 254.0f ? 254 : static_cast<uint8_t>(x);
+}
+inline CanFrame packMethBoardStatus(const MethBoardStatus& s) {
+  CanFrame frame{};
+  frame.id = ID_METH_BOARD_STATUS;
+  frame.dlc = 8;
+  uint16_t psi = 0xFFFF;
+  if (s.line_psi >= 0.0f) {
+    const float x = s.line_psi * 10.0f + 0.5f;
+    psi = x >= 65534.0f ? 65534 : static_cast<uint16_t>(x);
+  }
+  frame.data[0] = static_cast<uint8_t>(psi >> 8);
+  frame.data[1] = static_cast<uint8_t>(psi & 0xFFU);
+  frame.data[2] = s.pump_amps < 0.0f ? 0xFF : methBoardByte(s.pump_amps, 10.0f);
+  frame.data[3] = methBoardByte(s.supply_v, 10.0f);
+  frame.data[4] = s.flow_ml_min < 0.0f ? 0xFF : methBoardByte(s.flow_ml_min, 0.1f);
+  frame.data[5] = s.fluid_left_pct < 0 ? 0xFF : static_cast<uint8_t>(s.fluid_left_pct > 100 ? 100 : s.fluid_left_pct);
+  frame.data[6] = static_cast<uint8_t>((s.flags & ~meth_board_flag::KEYON_MASK) | ((s.keyon & 3U) << meth_board_flag::KEYON_SHIFT));
+  frame.data[7] = static_cast<uint8_t>((s.warnings > 15 ? 15 : s.warnings) | ((s.faults > 15 ? 15 : s.faults) << 4));
+  return frame;
+}
+inline bool unpackMethBoardStatus(const CanFrame& frame, MethBoardStatus& out) {
+  if (frame.id != ID_METH_BOARD_STATUS || frame.dlc < 8) return false;
+  const uint16_t psi = static_cast<uint16_t>((frame.data[0] << 8) | frame.data[1]);
+  out.line_psi = psi == 0xFFFF ? -1.0f : psi / 10.0f;
+  out.pump_amps = frame.data[2] == 0xFF ? -1.0f : frame.data[2] / 10.0f;
+  out.supply_v = frame.data[3] / 10.0f;
+  out.flow_ml_min = frame.data[4] == 0xFF ? -1.0f : frame.data[4] * 10.0f;
+  out.fluid_left_pct = frame.data[5] == 0xFF ? -1 : frame.data[5];
+  out.flags = static_cast<uint8_t>(frame.data[6] & ~meth_board_flag::KEYON_MASK);
+  out.keyon = static_cast<uint8_t>(frame.data[6] >> meth_board_flag::KEYON_SHIFT);
+  out.warnings = frame.data[7] & 0x0FU;
+  out.faults = frame.data[7] >> 4;
+  return true;
+}
+// codes: the active codes' numbers, count of them (the first seven are sent).
+inline CanFrame packMethBoardCodes(const uint8_t* codes, uint8_t count) {
+  CanFrame frame{};
+  frame.id = ID_METH_BOARD_CODES;
+  frame.dlc = 8;
+  frame.data[0] = count;
+  for (uint8_t i = 0; i < 7; ++i) frame.data[1 + i] = i < count ? codes[i] : 0;
+  return frame;
+}
+// The dash's bench test and relearn commands (meth_command::BENCH, RELEARN_PUMP_CURRENT).
+inline CanFrame packMethBench(uint8_t pumpPct, uint8_t benchFlags) {
+  CanFrame frame{};
+  frame.id = ID_ENGINE_METH_COMMAND;
+  frame.dlc = 3;
+  frame.data[0] = meth_command::BENCH;
+  frame.data[1] = pumpPct > 100 ? 100 : pumpPct;
+  frame.data[2] = benchFlags;
+  return frame;
+}
+inline CanFrame packMethRelearnPumpCurrent() {
+  CanFrame frame{};
+  frame.id = ID_ENGINE_METH_COMMAND;
+  frame.dlc = 1;
+  frame.data[0] = meth_command::RELEARN_PUMP_CURRENT;
+  return frame;
+}
+// Extension 12 (December 2026): an engine pressure node. The ESP32 prototype board, flashed
+// with DIYWaterMethInjection's WaterMethPrototypeV2-PressureNode build, reads oil and fuel
+// pressure and nothing else, beside the water/meth PCB. It sends only this frame, takes no
+// commands and answers no firmware update. The PCB's Frogdash build puts the two readings
+// into its 0x303 (EngineSensorExt), so the dash shows them as it did from the prototype.
+//   ID_ENGINE_PRESSURE_NODE, every ENGINE_PRESSURE_NODE_TX_MS, DLC 8:
+//     B0-1  oil pressure, psi x 10, big-endian; 0xFFFF no reading
+//     B2-3  fuel pressure, psi x 10, big-endian; 0xFFFF no reading
+//     B4    pressure_node_flag bits
+//     B5    a count that goes up by one each frame (a stuck node repeats itself)
+//     B6-7  0
+// A reading older than ENGINE_PRESSURE_NODE_TIMEOUT_MS counts as none.
+#define CAN_PROTOCOL_HAS_ENGINE_PRESSURE_NODE 1
+constexpr uint16_t ID_ENGINE_PRESSURE_NODE = 0x313;
+constexpr uint16_t ENGINE_PRESSURE_NODE_TX_MS = 250;
+constexpr uint16_t ENGINE_PRESSURE_NODE_TIMEOUT_MS = 1000;
+namespace pressure_node_flag {
+constexpr uint8_t OIL_VALID = 1 << 0;
+constexpr uint8_t FUEL_VALID = 1 << 1;
+}  // namespace pressure_node_flag
+struct EnginePressureNode {
+  float oil_psi = -1.0f;    // Under 0: no reading
+  float fuel_psi = -1.0f;   // Under 0: no reading
+  uint8_t sequence = 0;
+};
+inline uint16_t pressureNodeX10(float psi) {
+  if (psi < 0.0f) return 0xFFFF;
+  const float x = psi * 10.0f + 0.5f;
+  return x >= 65534.0f ? 65534 : static_cast<uint16_t>(x);
+}
+inline CanFrame packEnginePressureNode(const EnginePressureNode& n) {
+  CanFrame frame{};
+  frame.id = ID_ENGINE_PRESSURE_NODE;
+  frame.dlc = 8;
+  const uint16_t oil = pressureNodeX10(n.oil_psi), fuel = pressureNodeX10(n.fuel_psi);
+  frame.data[0] = static_cast<uint8_t>(oil >> 8);
+  frame.data[1] = static_cast<uint8_t>(oil & 0xFFU);
+  frame.data[2] = static_cast<uint8_t>(fuel >> 8);
+  frame.data[3] = static_cast<uint8_t>(fuel & 0xFFU);
+  frame.data[4] = static_cast<uint8_t>((oil != 0xFFFF ? pressure_node_flag::OIL_VALID : 0) |
+                                       (fuel != 0xFFFF ? pressure_node_flag::FUEL_VALID : 0));
+  frame.data[5] = n.sequence;
+  return frame;
+}
+inline bool unpackEnginePressureNode(const CanFrame& frame, EnginePressureNode& out) {
+  if (frame.id != ID_ENGINE_PRESSURE_NODE || frame.dlc < 6) return false;
+  const uint16_t oil = static_cast<uint16_t>((frame.data[0] << 8) | frame.data[1]);
+  const uint16_t fuel = static_cast<uint16_t>((frame.data[2] << 8) | frame.data[3]);
+  out.oil_psi = (frame.data[4] & pressure_node_flag::OIL_VALID) && oil != 0xFFFF ? oil / 10.0f : -1.0f;
+  out.fuel_psi = (frame.data[4] & pressure_node_flag::FUEL_VALID) && fuel != 0xFFFF ? fuel / 10.0f : -1.0f;
+  out.sequence = frame.data[5];
+  return true;
+}
 // END FROGDASH ADDITIVE EXTENSION
 
 }  // namespace can_protocol

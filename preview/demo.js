@@ -25,6 +25,8 @@
   };
   let scenario = 'drive', paused = false, elapsed = 3, previous = performance.now();
   let tick = 0, testTimer, lightingMode = 0;
+  // The water/meth PCB's bench test (contract extension 11): pump %, valve, prime, until when.
+  let bench = {pump: 0, valve: false, prime: false, until: 0};
   // Simulated water/meth tuning (can_protocol.h extensions 4, 5, 10); rules come from meth-tune.js.
   // The ESP32 board's full-on pulses, or with ?meth=pwm at the end of the address its earlier
   // duty drive.
@@ -217,6 +219,16 @@
       Object.assign(current, {'meth.pre_temp_c': Math.round(preC * 10) / 10, 'meth.post_temp_c': Math.round((preC - dropC) * 10) / 10,
         'meth.temp_drop_c': Math.round(dropC * 10) / 10, 'meth.hold': hold, 'meth.on_ms': onMs, 'meth.period_ms': period,
         'meth.flow_ml_min': Math.round(flow * 10) / 10, 'meth.dose_pct': fuel > 0 ? Math.round(flow / fuel * 1000) / 10 : null});
+      // The water/meth PCB's own readings and checks (0x311, 0x312).
+      const benchOn = bench.until > Date.now();
+      if (!benchOn) bench = {pump: 0, valve: false, prime: false, until: 0};
+      const running = onMs > 0 || bench.pump > 0 || (readings['meth.state'] === 'TEST' && readings['meth.duty_pct'] > 0);
+      Object.assign(current, {'meth.line_psi': running ? Math.round((112 + Math.sin(tick) * 3) * 10) / 10 : 21.5,
+        'meth.pump_amps': running ? Math.round((6.1 + Math.sin(tick * 1.7) * .2) * 10) / 10 : 0, 'meth.supply_v': 13.9,
+        'meth.board_flow_ml_min': running ? Math.round(flow || mtLive.nozzle_ml_min) : 0, 'meth.fluid_left_pct': null,
+        'meth.valve_open': onMs > 0 || bench.valve, 'meth.bench': benchOn, 'meth.priming': benchOn && bench.prime,
+        'meth.line_leak': false, 'meth.current_high': false, 'meth.current_low': false, 'meth.keyon': 'PASSED',
+        'meth.warning_count': 0, 'meth.fault_count': 0, 'meth.code_count': 0, 'meth.codes': '', 'meth.codes_text': 'None'});
       // Stand-in knock controller: where it listens, its amplifier, and two spectra.
       const knockDetail = {supported: knockSim.esp32 && !knockSim.off && scenario !== 'offline', start_hz: 2000, step_hz: 300, normal: null, burst: null};
       {
@@ -268,7 +280,7 @@
       // Simulated motion does not lock preview configuration. Keep meaningful
       // controller states (disarm before test, active test, offline) observable.
       if (test) reasons['meth.arm'] = reasons['meth.test'] = reasons['meth.boost'] = 'Stop the pump test first';
-      if (readings['meth.state'] === 'ARMED') reasons['meth.test'] = reasons['meth.boost'] = 'Disarm before adjusting or testing';
+      if (readings['meth.state'] === 'ARMED') reasons['meth.test'] = reasons['meth.boost'] = reasons['meth.bench'] = 'Disarm before adjusting or testing';
       if (!(speed < 1)) for (const action of TL_PARKED) reasons[action] = 'Park first: shows and overrides replace the turn signals';
       if (!knockSim.esp32) for (const action of KNOCK_ESP32_ONLY) reasons[action] = 'Waiting for knock detail from the ESP32 water/meth controller';
       if (knockSim.off) for (const action of [...KNOCK_SETTINGS, 'knock.enable', 'knock.clear_events', 'knock.refresh']) reasons[action] = KNOCK_OFF;
@@ -307,6 +319,13 @@
           break;
         case 'meth.stop':
           clearTimeout(testTimer); readings['meth.state'] = 'OFF'; readings['meth.duty_pct'] = 0; break;
+        case 'meth.bench': {
+          const prime = !!(value & 2);
+          bench = value ? {pump: prime ? 100 : value >> 8, valve: prime || !!(value & 1), prime, until: Date.now() + (prime ? 4000 : 30000)}
+            : {pump: 0, valve: false, prime: false, until: 0};
+          detail = value ? 'Simulated bench test on.' : 'Simulated bench test off.'; break;
+        }
+        case 'meth.relearn': detail = 'Simulated: the board learns the pump current again.'; break;
         case 'meth.boost': mt().applySetting(mtLive, 'start_psi_x10', Math.round(value * 1.45037738)); mtRevision++; detail = `Simulated boost start set to ${value} kPa.`; break;
         case 'meth.setting': {
           const name = mt().keyName(Math.floor(value / 65536)), requested = value % 65536;

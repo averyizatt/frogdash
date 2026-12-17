@@ -21,14 +21,39 @@ LENGTHS = {0x100: 7, 0x102: 4, 0x103: 8, 0x200: 8, 0x202: 8, 0x203: 8, 0x204: 3,
            0x300: 8, 0x302: 4, 0x303: 8, 0x304: 8, 0x305: 1,
            0x306: 4, 0x307: 8, 0x308: 4, 0x309: 4, 0x30A: 4,
            0x30B: 8, 0x30C: 8, 0x30D: 8, 0x30E: 8, 0x30F: 8,
-           0x310: 8}   # The ESP32 water/meth board's black box (extension 9): put together in blackbox.py
+           0x310: 8,   # The ESP32 water/meth board's black box (extension 9): put together in blackbox.py
+           0x311: 8, 0x312: 8,   # The water/meth PCB's readings, checks and trouble codes (extension 11)
+           0x313: 8}   # The engine pressure node: oil and fuel (extension 12)
 TIMEOUTS = {0x100: .5, 0x103: 1.5, 0x200: 1.5, 0x202: .5, 0x203: 2, 0x204: 2, 0x205: .35,
             0x500: .5, 0x501: .5, 0x503: .5,
             0x300: .5, 0x303: 1.5, 0x304: 3, 0x307: .5,
-            0x309: .5, 0x30B: 1, 0x30C: 5, 0x30D: 5, 0x30E: 2, 0x30F: 1.5}
+            0x309: .5, 0x30B: 1, 0x30C: 5, 0x30D: 5, 0x30E: 2, 0x30F: 1.5, 0x311: 1.5, 0x312: 3, 0x313: 1}
 # MicroSquirt broadcast groups can run at a few Hz; allow 1 s before calling them stale.
 # Another ECU's profile says its own (timeout() below).
 ECU_TIMEOUT = 1.0
+# The water/meth PCB's trouble codes (can_protocol.h extension 11, meth_board_code::TABLE; the
+# board's include/diag.h): number -> id, what it means, severity (0 information, 1 warning,
+# 2 fault). tests/test_can_contract.py checks this against the header.
+METH_BOARD_CODES = {
+    1: ('P01', 'Pump short circuit', 2), 2: ('P02', 'Pump over its current limit', 2),
+    3: ('P03', 'Pump not connected', 2), 4: ('P04', 'Pump switch stuck on', 2),
+    5: ('P05', 'No line pressure at full drive', 2), 6: ('P06', 'Line pressure too high (blocked nozzle or filter)', 2),
+    7: ('S07', '12 V supply low', 1), 8: ('S08', '12 V supply too high', 1),
+    9: ('S09', 'Sensor 5 V supply out of range', 2), 10: ('S10', 'Line pressure sensor open or shorted', 1),
+    11: ('S11', 'MAP sensor open or shorted', 2), 12: ('S12', 'Pump current reads high with the pump off', 1),
+    13: ('E13', 'Engine data stopped arriving', 1), 14: ('E14', 'Engine data out of range', 1),
+    15: ('E15', 'CAN bus-off', 1), 16: ('W16', 'Control pass late', 0),
+    17: ('W17', 'Control stopped setting the pump', 2), 18: ('W18', 'CAN task stopped running', 2),
+    19: ('W19', 'Pump on longer than the longest spray', 2), 20: ('W20', 'Output driver does not match', 2),
+    21: ('W21', 'Settings failed their check', 2), 22: ('W22', 'Memory low', 1),
+    23: ('R23', 'Restarted after a crash or watchdog', 1), 24: ('R24', 'Restarted after a supply dip', 1),
+    25: ('T25', 'Tank low', 0), 26: ('P26', 'Key-on pump check: no line pressure', 1),
+    27: ('P27', 'Line does not hold pressure (valve or fitting leak)', 1),
+    28: ('P28', 'Pump drawing well over its usual current', 1),
+    29: ('P29', 'Pump drawing well under its usual current', 1),
+}
+# The board's own checks have alerts of their own (WMI-04); the tank has WMI-02.
+METH_CHECK_CODES = ('P26', 'P27', 'P28', 'P29')
 EVENT_IDS = {0x102, 0x302, 0x308, 0x305, 0x306, 0x30A}
 ANALOG_BITS = {"engine.oil_pressure_psi": 0, "engine.fuel_pressure_psi": 1,
                "meth.pressure_psi": 2, "engine.boost_ref_psi": 3,
@@ -322,6 +347,35 @@ def decode(can_id, data, extended=False):
         # The ESP32 board's black box after a restart (extension 9): which frame of the record
         # (255: its header). The record itself is put together in blackbox.py.
         put("meth.black_box.frame", d[0])
+    elif can_id == 0x311:
+        # The water/meth PCB's own readings and checks (extension 11). 0x303 carries the line
+        # pressure too, but stops at 127.5 psi: this one goes to 6553 psi in tenths.
+        def maybe(key, raw, missing, value):
+            put(key, None if raw == missing else value, "unavailable" if raw == missing else "live")
+        maybe("meth.line_psi", u(0), 0xFFFF, u(0) / 10)
+        maybe("meth.pump_amps", d[2], 0xFF, d[2] / 10)
+        put("meth.supply_v", d[3] / 10)
+        maybe("meth.board_flow_ml_min", d[4], 0xFF, d[4] * 10)
+        maybe("meth.fluid_left_pct", d[5], 0xFF, d[5])
+        for name, bit in (("valve_open", 0), ("bench", 1), ("priming", 2), ("line_leak", 3), ("current_high", 4), ("current_low", 5)):
+            put("meth." + name, bool(d[6] & (1 << bit)))
+        enum("meth.keyon", d[6] >> 6, "NOT_RUN PASSED NO_PRESSURE RUNNING")
+        fields("meth", "warning_count fault_count", [d[7] & 15, d[7] >> 4])
+    elif can_id == 0x313:
+        # The engine pressure node (extension 12): the prototype board kept for oil and fuel
+        # pressure beside the water/meth PCB. The PCB passes both on in 0x303, which the gauges
+        # read; these keys show the node itself (Sensors > CAN check).
+        for key, at, bit in (("pressure_node.oil_psi", 0, 1), ("pressure_node.fuel_psi", 2, 2)):
+            ok = d[4] & bit and u(at) != 0xFFFF
+            put(key, u(at) / 10 if ok else None, "live" if ok else "unavailable")
+        put("pressure_node.sequence", d[5])
+    elif can_id == 0x312:
+        # The water/meth PCB's active trouble codes (extension 11): how many, then the first seven.
+        codes = [METH_BOARD_CODES.get(n, (f"#{n}", "Unknown code", 1)) for n in d[1:1 + min(d[0], 7)]]
+        put("meth.code_count", d[0])
+        put("meth.codes", " ".join(c[0] for c in codes))
+        more = f"; and {d[0] - 7} more" if d[0] > 7 else ""
+        put("meth.codes_text", "; ".join(f"{c[0]} {c[1]}" for c in codes) + more if codes else "None")
     elif can_id == 0x30C:
         fields("knock.config", "flags threshold_offset multiplier min_rpm min_map_kpa debounce_ms gain center_hz",
                [d[0], d[1], d[2] / 10, d[3] * 100, d[4], d[5] * 10, d[6] / 10, d[7] * 100])

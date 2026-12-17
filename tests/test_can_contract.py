@@ -48,6 +48,15 @@ class ProvenanceTests(unittest.TestCase):
         manifest = json.loads((PACKAGE / 'sources.json').read_text())
         self.assertEqual(hashlib.sha256(base.encode()).hexdigest(), manifest['upstream_header_sha256'])
 
+    def test_the_water_meth_board_codes_match_the_header(self):
+        """The dash names the PCB's trouble codes from its own copy of the table (extension 11)."""
+        from hardware.frogdash.protocol import METH_BOARD_CODES
+        header = (PACKAGE / 'include/can_contract/can_protocol.h').read_text()
+        table = {int(n): (code, text, int(severity))
+                 for n, code, text, severity in re.findall(r'\{(\d+), "(\w+)", "([^"]+)", (\d)\}', header)}
+        self.assertEqual(len(table), 29)
+        self.assertEqual(METH_BOARD_CODES, table)
+
 
 @unittest.skipUnless(COMPILER, 'C++ compiler required for firmware wire-contract checks')
 class WireTests(unittest.IsolatedAsyncioTestCase):
@@ -78,6 +87,15 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
                                 'knock.listen.second_normal':12, 'knock.listen.background':9, 'knock.listen.crest':3.1},
             'wheel': {'wheel.buttons_mask':8, 'wheel.sequence':255},
             'fuel': {'vehicle.fuel_pct':50}, 'gps': {'vehicle.speed_kph':75.6, 'gps.altitude_m':-10},
+            # The water/meth PCB (extension 11): past 0x303's 127.5 psi, its checks and its codes.
+            'meth_board': {'meth.line_psi':152.5, 'meth.pump_amps':6.2, 'meth.supply_v':13.8, 'meth.board_flow_ml_min':410,
+                           'meth.fluid_left_pct':None, 'meth.valve_open':True, 'meth.line_leak':True, 'meth.bench':False,
+                           'meth.keyon':'NO_PRESSURE', 'meth.warning_count':3, 'meth.fault_count':1},
+            'meth_board_empty': {'meth.line_psi':None, 'meth.pump_amps':None, 'meth.board_flow_ml_min':None, 'meth.keyon':'NOT_RUN'},
+            # The engine pressure node (extension 12): oil read, no fuel sender.
+            'pressure_node': {'pressure_node.oil_psi':62.4, 'pressure_node.fuel_psi':None, 'pressure_node.sequence':7},
+            'meth_codes': {'meth.code_count':3, 'meth.codes':'S07 P27 T25',
+                           'meth.codes_text':'S07 12 V supply low; P27 Line does not hold pressure (valve or fitting leak); T25 Tank low'},
         }
         for name, values in expected.items():
             signals = decode(*vectors()[name])
@@ -93,7 +111,7 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
                   'lighting.show':7, 'lighting.override':0x23, 'lighting.custom':2,
                   'lighting.setting':(13 << 16) | 5, 'lighting.color':(1 << 24) | 0xFF6400,
                   'lighting.text':'FOX', 'lighting.action':(5 << 8) | 2,
-                  'meth.setting':(3 << 16) | 1500, 'meth.tune_action':0,
+                  'meth.setting':(3 << 16) | 1500, 'meth.tune_action':0, 'meth.bench':(100 << 8) | 1,
                   'knock.min_rpm':25, 'knock.min_map':120, 'knock.hold':30, 'knock.level_gain':15, 'knock.center':62,
                   'knock.bandwidth':9, 'knock.auto_frequency':1, 'knock.amp_gain':13, 'knock.bore':96,
                   'interior.light':(1 << 32) | (0xFFFFFF << 8) | 35}
@@ -104,6 +122,7 @@ class WireTests(unittest.IsolatedAsyncioTestCase):
             for identifier, data in [(0x300, '0000640000282800'), (0x307, '13140fb400000000'), (0x100, '01010202ff3c00'),
                                      (0x103, '0501000000000000'),  # Taillight firmware with the settings extension.
                                      (0x30F, '03000001000003e8'),  # Water/meth firmware with pulse tuning.
+                                     (0x311, '05f53e8a29ff0000'),  # The water/meth PCB (extension 11).
                                      (0x30E, '0101501e33123200'[:16]),  # The ESP32 controller's knock detail.
                                      (0x503, '01000000000100')]:  # Sensor gateway interior lights online.
                 state.ingest(identifier, bytes.fromhex(data))

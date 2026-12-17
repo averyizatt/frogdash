@@ -156,6 +156,28 @@
         </div>
         <p id="test-control-reason" class="control-note">Requires disarmed, fresh telemetry, no faults, and sufficient tank level.</p>
         <p class="control-note">100% runs the pump for the whole 3 seconds. Lower values run it for that share of each cycle, never less than half a second.</p>
+      </div><div class="setting-card" id="meth-board-card" hidden><h3>Water/meth board</h3>
+        <dl class="meth-live">
+          <dt>Line pressure</dt><dd id="meth-board-psi">—</dd>
+          <dt>Pump current</dt><dd id="meth-board-amps">—</dd>
+          <dt>Board supply</dt><dd id="meth-board-volts">—</dd>
+          <dt>Valve</dt><dd id="meth-board-valve">—</dd>
+          <dt>Key-on pump check</dt><dd id="meth-board-keyon">—</dd>
+          <dt>Line holds pressure</dt><dd id="meth-board-hold">—</dd>
+          <dt>Pump current trend</dt><dd id="meth-board-trend">—</dd>
+          <dt>Trouble codes</dt><dd id="meth-board-codes">—</dd>
+        </dl>
+        <h4>Bench test</h4>
+        <div class="control-row">
+          <button type="button" data-action="meth.bench" data-value="1">VALVE</button>
+          <button type="button" data-action="meth.bench" data-value="25600">PUMP</button>
+          <button type="button" data-action="meth.bench" data-value="25601">BOTH</button>
+          <button type="button" data-action="meth.bench" data-value="2">PRIME</button>
+          <button type="button" class="stop-control" data-action="meth.bench" data-value="0">ALL OFF</button>
+        </div>
+        <p id="meth-bench-reason" class="control-note"></p>
+        <div class="control-row"><button type="button" data-action="meth.relearn">RELEARN PUMP CURRENT</button></div>
+        <p class="control-note">After a new pump, filter or nozzle: the board learns the pump's usual current again over its next 30 s of spraying.</p>
       </div></div></section>
       <section class="control-section" id="panel-tune" role="tabpanel" aria-labelledby="tab-tune" hidden></section>
       <section class="control-section" id="panel-knock" role="tabpanel" aria-labelledby="tab-knock" hidden>

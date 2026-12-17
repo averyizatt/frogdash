@@ -14,6 +14,17 @@ on the Firmware page shows the version it runs and the version available.
 
 ## Unreleased
 
+- **Engine pressure node:** the ESP32 prototype board can stay on the bus beside the water/meth
+  PCB for oil and fuel pressure alone (its `WaterMethPrototypeV2-PressureNode` build, frame
+  `0x313`, contract extension 12). The PCB passes both on in `0x303`, so the gauges read them as
+  before; Sensors > CAN check lists the node.
+- **Water/meth PCB on the dash:** the PCB sends its line pressure (past the 127.5 psi the
+  older frame stops at), pump current, 12 V supply, flow, valve, its key-on pump check, line
+  leak and pump current checks, and its active trouble codes (contract extension 11, `0x311`
+  and `0x312`). Controls > Water / meth gets a **Water/meth board** card with them, bench
+  test buttons (valve, pump, both, prime, all off) and **Relearn pump current**. Two new
+  alerts: WMI-04 for a failed pump or line check, WMI-05 for any other board code. The log
+  records line pressure, pump current, supply and flow.
 - **Water/meth PCB firmware over CAN:** the water/meth row under Software & power has a
   **Board** button (Prototype / PCB). With PCB set, Install sends `WaterMethPCBFrogDash`
   from the `watermeth-pcb-latest` release, which Update now now downloads beside the

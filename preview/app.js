@@ -347,13 +347,17 @@
     for (const button of document.querySelectorAll('[data-action]')) {
       const action = button.dataset.action;
       const disarm = action === 'meth.arm' && button.dataset.value === '0';
-      const stop = disarm || action === 'meth.stop';
-      const reason = controls.reasons[disarm ? 'meth.disarm' : action];
+      const benchOff = action === 'meth.bench' && button.dataset.value === '0';
+      const stop = disarm || benchOff || action === 'meth.stop';
+      const reason = controls.reasons[disarm ? 'meth.disarm' : benchOff ? 'meth.bench_off' : action];
       button.disabled = !connected || snapshot.mode === 'replay' || !!reason || (!stop && commands.size > 0);
       button.title = reason || '';
     }
     const text = key => live(key) ?? '—';
-    $('meth-live-summary').textContent = `${text('meth.state')} · Pump ${text('meth.duty_pct')}% · Tank ${text('meth.tank_pct')}% · Flow ${text('meth.flow')}`;
+    const linePsi = live('meth.line_psi');
+    $('meth-live-summary').textContent = `${text('meth.state')} · Pump ${text('meth.duty_pct')}% · Tank ${text('meth.tank_pct')}% · Flow ${text('meth.flow')}` +
+      (linePsi === null ? '' : ` · Line ${pressureText(linePsi)}`);
+    renderMethBoard(linePsi, controls);
     $('meth-control-reason').textContent = controls.reasons['meth.arm'] ||
       (controls.meth_remembered ? 'Stays armed: the dash arms the controller again after every start, until you press Disarm.' : 'Ready for commands. Live state updates from the module.');
     $('test-control-reason').textContent = controls.test_active ? 'Pump test active — stops automatically after 3 seconds.' :
@@ -370,6 +374,34 @@
       $('command-result').textContent = `${controls.last_result.status.toUpperCase()}: ${controls.last_result.message}`;
       $('command-result').dataset.status = controls.last_result.status;
     }
+  }
+  function pressureText(psi) {
+    const u = window.FrogdashUnits;
+    return u?.metric ? `${Math.round(u.pressure(psi))} kPa` : `${Math.round(psi)} psi`;
+  }
+  // The water/meth PCB's own readings and checks (can_protocol.h extension 11): the card
+  // shows only while it sends them, so the prototype controller's page is as it was.
+  function renderMethBoard(linePsi, controls) {
+    const volts = live('meth.supply_v');
+    $('meth-board-card').hidden = volts === null;
+    if (volts === null) return;
+    const amps = live('meth.pump_amps'), keyon = live('meth.keyon');
+    const rows = {
+      'meth-board-psi': linePsi === null ? 'No sensor reading' : pressureText(linePsi),
+      'meth-board-amps': amps === null ? '—' : `${amps.toFixed(1)} A`,
+      'meth-board-volts': `${volts.toFixed(1)} V${volts < 6 ? ' · no 12 V (USB only)' : ''}`,
+      'meth-board-valve': live('meth.valve_open') ? 'Open' : 'Shut',
+      'meth-board-keyon': {PASSED: 'Passed', NO_PRESSURE: 'FAILED: no line pressure', RUNNING: 'Running now',
+                           NOT_RUN: 'Not run (needs 12 V and a line sensor, engine off)'}[keyon] || '—',
+      'meth-board-hold': live('meth.line_leak') ? 'LEAKS: loses pressure after a stop (valve or fitting)' : 'OK',
+      'meth-board-trend': live('meth.current_high') ? 'HIGH: well over its usual (filter or nozzle clogging?)'
+        : live('meth.current_low') ? 'LOW: well under its usual (worn pump or air in the line?)' : 'OK',
+      'meth-board-codes': live('meth.codes_text') ?? '—',
+    };
+    for (const [id, content] of Object.entries(rows)) if ($(id).textContent !== content) $(id).textContent = content;
+    $('meth-bench-reason').textContent = live('meth.bench')
+      ? (live('meth.priming') ? 'Priming: pump and valve on until the line pressure holds (10 s at most).' : 'Bench test on: it switches off by itself after 30 s.')
+      : controls.reasons['meth.bench'] || 'Disarmed and parked: switch the valve and the pump on one at a time to check them.';
   }
   function sendCommand(action, value) {
     if (!connected || ws.readyState !== FrogdashDemoSocket.OPEN) return;
