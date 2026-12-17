@@ -116,6 +116,9 @@ class Module:
             self.test.state.ingest(can_id, bytes(8))
 
 
+PCB_MARK = b'WMPCB-REVD-FROGDASH-IMAGE-1'
+
+
 @unittest.skipUnless(COMPILER, 'C++ compiler required to run the real receiver')
 class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -589,8 +592,9 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
 
 
     # ---- The water/meth controller's two boards: the DevKitC-1 prototype and the rev D PCB ----
+    # The PCB's Frogdash image carries its board mark; the dash refuses a PCB file without it.
     async def test_the_water_meth_board_setting_picks_the_image_and_is_kept(self):
-        prototype, pcb = random.Random(21).randbytes(448 * 2 + 9), random.Random(22).randbytes(448 * 3 + 1)
+        prototype, pcb = random.Random(21).randbytes(448 * 2 + 9), random.Random(22).randbytes(448 * 3 + 1) + PCB_MARK
         self.publish(prototype, NEW, 'watermeth')
         self.publish(pcb, NEWER, 'watermeth-pcb')
         meth = self.manager.modules['watermeth']
@@ -617,7 +621,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Firmware(self.state, self.folder, sleep=self.sleep, boards=kept).modules['watermeth'].board, 'prototype')
 
     async def test_a_refused_prototype_image_offers_the_pcb_image(self):
-        prototype, pcb = random.Random(23).randbytes(448 * 2 + 9), random.Random(24).randbytes(448 * 2 + 50)
+        prototype, pcb = random.Random(23).randbytes(448 * 2 + 9), random.Random(24).randbytes(448 * 2 + 50) + PCB_MARK
         self.publish(prototype, NEW, 'watermeth')
         self.publish(pcb, NEW, 'watermeth-pcb')        # Both from the same commit: the same build.
         meth = self.manager.modules['watermeth']
@@ -642,7 +646,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.folder / 'meth.bin').read_bytes(), pcb)
 
     async def test_a_refused_pcb_image_offers_nothing_and_other_modules_never_do(self):
-        self.publish(random.Random(25).randbytes(900), NEW, 'watermeth-pcb')
+        self.publish(random.Random(25).randbytes(900) + PCB_MARK, NEW, 'watermeth-pcb')
         self.manager.choose('watermeth', 'pcb')
         self.use(Module(self, out=self.folder / 'meth.bin', target=3, fail_finish=True))
         await self.manager.modules['watermeth'].query()
@@ -651,19 +655,43 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.manager.snapshot()['watermeth']['suggest_board'])
         self.assertIn('found the image damaged', job['message'])
 
-    async def test_the_pcb_image_is_not_sent_to_a_board_that_sends_the_prototypes_knock_frame(self):
-        self.publish(random.Random(26).randbytes(900), NEW, 'watermeth-pcb')
+    async def test_the_board_heard_on_the_bus_picks_the_image(self):
+        prototype, pcb = random.Random(26).randbytes(900), random.Random(27).randbytes(900) + PCB_MARK
+        self.publish(prototype, NEW, 'watermeth')
+        self.publish(pcb, NEW, 'watermeth-pcb')
+        meth = self.manager.modules['watermeth']
+        # The prototype's knock frame (0x30B): set to the prototype, even after PCB was chosen.
         self.manager.choose('watermeth', 'pcb')
+        self.state.ingest(0x30B, bytes(8))
+        shown = self.manager.snapshot()['watermeth']
+        self.assertEqual((shown['board'], shown['board_detected']), ('prototype', 'prototype'))
         self.use(Module(self, out=self.folder / 'meth.bin', target=3))
-        await self.manager.modules['watermeth'].query()
-        self.state.ingest(0x30B, bytes(8))             # Knock listening: only the prototype has it.
-        self.assertEqual(self.manager.start('watermeth'), fwupdate.PCB_ON_PROTOTYPE)
-        self.assertFalse((self.folder / 'meth.bin').exists())
-        self.manager.choose('watermeth', 'prototype')   # Its own board's image is still sent.
-        self.publish(random.Random(27).randbytes(900), NEW, 'watermeth')
+        await meth.query()
         job = await self.install(name='watermeth')
         self.assertEqual(job['state'], 'done')
+        self.assertEqual((self.folder / 'meth.bin').read_bytes(), prototype)       # Never the PCB's image
+        # The PCB's status (0x311, extension 11) and no knock frame: set to the PCB.
+        self.state.samples = {key: value for key, value in self.state.samples.items() if key[1] != 0x30B}
+        self.state.ingest(0x311, bytes([0, 200, 0, 138, 0, 0xFF, 0, 0]))
+        shown = self.manager.snapshot()['watermeth']
+        self.assertEqual((shown['board'], shown['board_detected'], shown['available']), ('pcb', 'pcb', NEW))
+        self.use(Module(self, out=self.folder / 'meth.bin', target=3))
+        await meth.query()
+        job = await self.install(name='watermeth')
+        self.assertEqual(job['state'], 'done')
+        self.assertEqual((self.folder / 'meth.bin').read_bytes(), pcb)
 
+    async def test_an_image_with_the_wrong_board_mark_is_never_sent(self):
+        # The PCB's stand-alone image under the Frogdash name, or a prototype file with a PCB mark.
+        self.publish(random.Random(28).randbytes(900) + b'WMPCB-REVD-STANDALONE-IMAGE-1', NEW, 'watermeth-pcb')
+        self.publish(random.Random(29).randbytes(900) + PCB_MARK, NEW, 'watermeth')
+        self.use(Module(self, out=self.folder / 'meth.bin', target=3))
+        await self.manager.modules['watermeth'].query()
+        for board in ('pcb', 'prototype'):
+            self.assertIsNone(self.manager.choose('watermeth', board))
+            self.assertIn('board mark is wrong', self.manager.start('watermeth'))
+        self.assertFalse((self.folder / 'meth.bin').exists())
+        self.assertIsNone(self.manager.snapshot()['watermeth']['available'])
 
 if __name__ == '__main__':
     unittest.main()

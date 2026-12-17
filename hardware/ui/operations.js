@@ -208,7 +208,9 @@
       board.hidden = !(m.boards && m.boards.length > 1);
       board.disabled = running;
       board.dataset.offer = m.suggest_board ? 'yes' : '';
-      if (m.boards) board.textContent = m.suggest_board ? `Use ${m.suggest_label} image` : `Board: ${m.board_label}`;
+      // Heard on the bus: the PCB's status (0x311) or the prototype's knock frame set the board by themselves.
+      if (m.boards) board.textContent = m.suggest_board ? `Use ${m.suggest_label} image`
+        : `Board: ${m.board_label}${m.board_detected === m.board ? ' (heard)' : ''}`;
     }
   }
   // Which board a module is: the offered one, else the next in its list. Nothing is sent to

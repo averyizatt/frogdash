@@ -70,6 +70,12 @@ METH_ON_BUS_SILENT = ('ESP32 board not answering firmware commands',
 BOARDS = {'watermeth': (('prototype', 'Prototype (DevKitC-1)', 'watermeth'),
                         ('pcb', 'PCB (rev D)', 'watermeth-pcb'))}
 CHECK_FAILED = 5
+# What each image must and must not carry, checked before a byte is sent: (required, refused).
+# The PCB's Frogdash build carries its board mark (DIYWaterMethInjection include/pcb_board.h)
+# and never the stand-alone build's; the prototype's image carries no PCB mark at all. The
+# boards check too, but a wrong file is better caught here than after a transfer.
+IMAGE_MARKS = {'watermeth-pcb': (b'WMPCB-REVD-FROGDASH-IMAGE', b'WMPCB-REVD-STANDALONE-IMAGE'),
+               'watermeth': (None, b'WMPCB-REVD')}
 PCB_ON_PROTOTYPE = ('This controller sends the knock frame only the prototype board sends: '
                     'the PCB image would drive the wrong pins on it. Set the board to Prototype')
 MAX_IMAGE = 0x330000
@@ -134,6 +140,10 @@ def load_image(folder, name):
         return None, 'The firmware file is damaged: press Update now to download it again'
     if not 0 < build <= 0xFFFFFFFF:
         return None, 'The firmware file has no build number'
+    required, refused = IMAGE_MARKS.get(name, (None, None))
+    if (required and required not in data) or (refused and refused in data):
+        return None, ("The firmware file is not this board's image (its board mark is wrong): "
+                      'press Update now to download it again')
     return {**manifest, 'build': f'{build:08x}'}, data
 
 
@@ -207,6 +217,24 @@ class ModuleFirmware:
         self.suggest = None
         return None
 
+    def detected(self):
+        """Which water/meth board is on the bus, from what it sends: the PCB's status (0x311,
+        contract extension 11) or the prototype's knock frame (0x30B). None: neither heard."""
+        if self.name != 'watermeth':
+            return None
+        if self.state.controls.live('meth.supply_v', 0x311, 3) is not None:
+            return 'pcb'
+        return 'prototype' if self.prototype_heard() else None
+
+    def follow_board(self):
+        """Set the board to the one heard, so the right image goes to it. The Board button is
+        for when neither is heard (older PCB firmware sends no 0x311)."""
+        seen = self.detected()
+        if seen and seen != self.board and not self.busy() and seen in (key for key, _, _ in self.boards):
+            self.board, self._looked, self.suggest = seen, None, None
+            self.saved()
+            self.log('info', f'{self.label}: board set to {self.board_label()} (heard on the bus)')
+
     def prototype_heard(self):
         """The water/meth controller sends the knock frame (0x30B), which only the prototype's
         firmware does: the PCB has no knock input."""
@@ -265,6 +293,7 @@ class ModuleFirmware:
         return self._image[1], self._image[2]
 
     def snapshot(self):
+        self.follow_board()
         manifest, reason = self.available()
         answered = self.heard is not None and self.state.clock() - self.heard < 3 * QUERY_EVERY_S
         new = bool(manifest) and answered and manifest['build'] != self.installed
@@ -291,7 +320,7 @@ class ModuleFirmware:
                 # A module that comes as more than one board: which it is set to, and which
                 # image to offer after this one's was refused.
                 **({'board': self.board, 'boards': [{'key': key, 'label': label} for key, label, _ in self.boards],
-                    'board_label': self.board_label(), 'suggest_board': self.suggest,
+                    'board_label': self.board_label(), 'board_detected': self.detected(), 'suggest_board': self.suggest,
                     'suggest_label': self.board_label(self.suggest) if self.suggest else None} if self.boards else {})}
 
     # ---- talking to the module ----
@@ -356,6 +385,7 @@ class ModuleFirmware:
             return 'CAN is disconnected'
         if rolling(self.state):
             return 'Stop the car first: the module does nothing else while it is being updated'
+        self.follow_board()
         if self.board == 'pcb' and self.prototype_heard():
             return PCB_ON_PROTOTYPE
         manifest, data = self.available(fresh=True)

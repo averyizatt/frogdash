@@ -121,6 +121,19 @@ firmware file*). The water/meth row has a **Board** button: a press switches bet
 **Install** sends that board's image. The choice is kept in `firmware-boards.json` in the
 dash's data folder; without it the dash sends the prototype's image, as before.
 
+**The board sets itself when the dash hears it.** PCB firmware from December 2026 sends its
+status on `0x311` (contract extension 11), and only the prototype's firmware sends the knock
+frame (`0x30B`). Hearing either, the dash sets the board to match, and the button reads
+*Board: PCB (rev D) (heard)*. The button is for a controller that sends neither, such as a
+PCB still on older firmware. A prototype board kept as the engine pressure node (oil and fuel
+only, `0x313`) sends neither and answers no firmware command: it is flashed by USB, and the
+PCB is the one the water/meth row updates.
+
+**Each file's board mark is checked before anything is sent.** The PCB file must carry
+`WMPCB-REVD-FROGDASH-IMAGE` and not the stand-alone build's mark; the prototype's file must
+carry no PCB mark. A file that fails is not offered (*its board mark is wrong*): press
+**Update now** to download it again.
+
 - **The PCB refuses the prototype's image:** it takes only an image carrying its board mark,
   so the transfer runs to the end and the check answers *check failed*; the PCB keeps its
   firmware. The dash then says the controller is probably the PCB, and the Board button
