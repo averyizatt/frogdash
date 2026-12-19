@@ -418,6 +418,7 @@ class SetupScriptTests(unittest.TestCase):
         self.publish_firmware()
         self.publish_firmware(b'taillight image', '4d5e6f70', 'taillights')
         self.publish_firmware(b'water/meth image', '5e6f7081', 'watermeth')
+        self.publish_firmware(b'sensor image', '5e6f7081', 'engine-sensors')
         self.publish_firmware(b'water/meth PCB image', '5e6f7081', 'WaterMethPCBFrogDash')
         for kind in ('bin', 'json'):   # Published under the build's own name, not <name>-firmware.
             (self.fake / f'dl-WaterMethPCBFrogDash-firmware.{kind}').rename(self.fake / f'dl-WaterMethPCBFrogDash.{kind}')
