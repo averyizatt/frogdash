@@ -14,6 +14,18 @@ on the Firmware page shows the version it runs and the version available.
 
 ## Unreleased
 
+- **Fourth module, engine sensors:** the former water/meth prototype board can stay beside
+  the water/meth PCB for oil pressure, fuel pressure and knock, on messages of its own and
+  with its own firmware row, alert and setting (`modules.engine_sensors`). One USB flash to
+  change its role, then updates over CAN ([module split](docs/module-split.md)).
+- **Module updates that failed near 90%:** a lost last answer, or a bus that takes no frames
+  while the module restarts, no longer ends an update that worked.
+- **Two water/meth controllers on one bus** are noticed, and no image is sent to either.
+- **Every firmware file is checked to be that module's** before anything is sent, and a
+  missing or refused file no longer reads *Up to date*.
+- **Water/meth panel with the PCB:** its readings and bench test are in view without
+  scrolling, and it shows the board's own flow figure.
+
 - **Engine pressure node:** the ESP32 prototype board can stay on the bus beside the water/meth
   PCB for oil and fuel pressure alone (its `WaterMethPrototypeV2-PressureNode` build, frame
   `0x313`, contract extension 12). The PCB passes both on in `0x303`, so the gauges read them as

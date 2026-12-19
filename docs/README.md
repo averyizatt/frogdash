@@ -31,6 +31,7 @@ Back to the [project overview](../README.md).
 - [Knock monitor](knock.md)
 - [Taillight studio](taillights.md)
 - [Module firmware over the CAN bus](firmware-updates.md)
+- [Water/meth PCB and the engine sensor module](module-split.md)
 - [TunerStudio on the dash screen](tunerstudio.md)
 
 ## Cameras

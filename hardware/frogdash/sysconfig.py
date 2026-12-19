@@ -249,7 +249,7 @@ def to_args(profile):
     if profile['dashcam']['enabled']:
         words.append('--dashcam')
     # 0x309 (engine RPM for the water/meth board) is only sent onto a bus that has the board.
-    if not profile['modules']['watermeth']:
+    if not (profile['modules']['watermeth'] or profile['modules']['engine_sensors']):
         words.append('--no-engine-runtime')
     words += profile['extra_args']
     return ' '.join(words)
@@ -260,7 +260,7 @@ def ui_features(profile):
     timer as chosen, and each module's own screens only when the car has that module."""
     modules = profile['modules']
     return {'map': profile['features']['map'], 'race': profile['features']['race'],
-            'knock': modules['watermeth'], 'watermeth': modules['watermeth'], 'taillights': modules['taillights'],
+            'knock': modules['watermeth'] or modules['engine_sensors'], 'watermeth': modules['watermeth'], 'taillights': modules['taillights'],
             'units': profile['locale']['units'],
             # Indicators no board gives: shown only when the car has a source for them.
             'highbeam': profile['signals']['highbeam']['source'] != 'none',
@@ -284,6 +284,7 @@ def shell(profile):
         'FD_GATEWAY': yes(profile['modules']['gateway']),
         'FD_TAILLIGHTS': yes(profile['modules']['taillights']),
         'FD_WATERMETH': yes(profile['modules']['watermeth']),
+        'FD_ENGINE_SENSORS': yes(profile['modules']['engine_sensors']),
         'FD_TUNERSTUDIO': yes(profile['tunerstudio']),
         'FD_WINDOWS_TUNER': yes(profile['windows_tuner']),
         'FD_GPIO_INPUTS': yes(any(profile['signals'][n]['source'] == 'gpio' for n in SWITCHES)),

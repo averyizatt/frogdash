@@ -8,7 +8,7 @@
   "camera": {"enabled": false, "rotate": 0},
   "dashcam": {"enabled": false},
   "power": "pisugar3",
-  "modules": {"gateway": true, "taillights": true, "watermeth": true},
+  "modules": {"gateway": true, "taillights": true, "watermeth": true, "engine_sensors": true},
   "features": {"map": true, "race": true},
   "signals": {
     "turn_left": {"source": "module", "pin": 0, "active_low": true, "can_id": 0, "bit": 0},

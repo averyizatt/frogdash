@@ -33,7 +33,7 @@ NS_ :
 
 BS_:
 
-BU_: CCM ECU FROGDASH GATEWAY TAILLIGHTS WATERMETH
+BU_: CCM ECU ENGINE_SENSORS FROGDASH GATEWAY TAILLIGHTS WATERMETH
 
 
 BO_ 256 TAILLIGHT_STATE: 7 TAILLIGHTS
@@ -294,7 +294,7 @@ BO_ 786 METH_BOARD_CODES: 8 WATERMETH
  SG_ code1 : 8|8@1+ (1,0) [0|0] "" Vector__XXX
  SG_ code_count : 0|8@1+ (1,0) [0|0] "" Vector__XXX
 
-BO_ 787 ENGINE_PRESSURE_NODE: 8 WATERMETH
+BO_ 787 ENGINE_PRESSURE_NODE: 8 ENGINE_SENSORS
  SG_ sequence : 40|8@1+ (1,0) [0|0] "" Vector__XXX
  SG_ fuel_valid : 33|1@1+ (1,0) [0|0] "" Vector__XXX
  SG_ oil_valid : 32|1@1+ (1,0) [0|0] "" Vector__XXX
@@ -334,6 +334,107 @@ BO_ 1665 FIRMWARE_REPLY: 8 CCM
  SG_ build : 23|32@0+ (1,0) [0|0] "" Vector__XXX
  SG_ target : 8|8@1+ (1,0) [0|0] "" Vector__XXX
  SG_ kind : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 790 SENSORS_METH_COMMAND: 8 FROGDASH
+ SG_ value_hi : 23|16@0+ (1,0) [0|0] "" Vector__XXX
+ SG_ value : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ command : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 788 SENSORS_KNOCK: 8 ENGINE_SENSORS
+ SG_ band_share : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ last_boost_kpa : 48|8@1+ (1,0) [0|0] "kPa" Vector__XXX
+ SG_ last_rpm : 40|8@1+ (100,0) [0|0] "rpm" Vector__XXX
+ SG_ event_count : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ threshold : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ baseline : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ energy : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ status_bit7 : 7|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ clipping : 6|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ sensor_fault : 5|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ learned : 4|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ critical : 3|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ warning : 2|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ signal_valid : 1|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ enabled : 0|1@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 789 SENSORS_KNOCK_FAULT: 4 ENGINE_SENSORS
+ SG_ data1 : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ data0 : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ severity : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ code : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 791 SENSORS_ENGINE_ACK: 4 ENGINE_SENSORS
+ SG_ schema : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ applied_value : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ status : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ command : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 792 SENSORS_KNOCK_HOOK: 8 ENGINE_SENSORS
+ SG_ envelope : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ raw_adc : 48|8@1+ (16,0) [0|0] "" Vector__XXX
+ SG_ bias_adc : 40|8@1+ (16,0) [0|0] "" Vector__XXX
+ SG_ event_count : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ baseline : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ threshold : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ rms : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ flags : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 793 SENSORS_KNOCK_CONFIG_1: 8 ENGINE_SENSORS
+ SG_ center_hz : 56|8@1+ (100,0) [0|0] "Hz" Vector__XXX
+ SG_ gain : 48|8@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ debounce_ms : 40|8@1+ (10,0) [0|0] "ms" Vector__XXX
+ SG_ min_map_kpa : 32|8@1+ (1,0) [0|0] "kPa" Vector__XXX
+ SG_ min_rpm : 24|8@1+ (100,0) [0|0] "rpm" Vector__XXX
+ SG_ multiplier : 16|8@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ threshold_offset : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ flags : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 794 SENSORS_KNOCK_CONFIG_2: 8 ENGINE_SENSORS
+ SG_ reserved : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ bore_mm : 48|8@1+ (1,0) [0|0] "mm" Vector__XXX
+ SG_ envelope_alpha : 40|8@1+ (0.01,0) [0|0] "" Vector__XXX
+ SG_ rms_alpha : 32|8@1+ (0.01,0) [0|0] "" Vector__XXX
+ SG_ bias_alpha : 24|8@1+ (0.001,0) [0|0] "" Vector__XXX
+ SG_ samples_per_update : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ sample_rate_hz : 8|8@1+ (100,0) [0|0] "Hz" Vector__XXX
+ SG_ bandwidth_hz : 0|8@1+ (100,0) [0|0] "Hz" Vector__XXX
+
+BO_ 795 SENSORS_KNOCK_DETAIL: 8 ENGINE_SENSORS
+ SG_ bin5 m5 : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ votes m2 : 56|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ amp_room_mv m1 : 56|8@1+ (16,0) [0|0] "mV" Vector__XXX
+ SG_ bin4 m5 : 48|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ agreement_pct m2 : 48|8@1+ (1,0) [0|0] "%" Vector__XXX
+ SG_ amp_swing_mv m1 : 48|8@1+ (8,0) [0|0] "mV" Vector__XXX
+ SG_ bin3 m5 : 40|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ crest m4 : 40|8@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ knock_sample_rate_hz m3 : 47|16@0+ (1,0) [0|0] "Hz" Vector__XXX
+ SG_ amp_rest_mv m1 : 40|8@1+ (16,0) [0|0] "mV" Vector__XXX
+ SG_ bin2 m5 : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ background m4 : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ found_hz m2 : 39|16@0+ (1,0) [0|0] "Hz" Vector__XXX
+ SG_ amp_top_step m1 : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ bin1 m5 : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ second_normal m4 : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ tone_hz m3 : 31|16@0+ (1,0) [0|0] "Hz" Vector__XXX
+ SG_ amp_step m1 : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ bin0 m5 : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ second m4 : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ filter_hz m2 : 23|16@0+ (1,0) [0|0] "Hz" Vector__XXX
+ SG_ amp_gain m1 : 16|8@1+ (0.1,0) [0|0] "" Vector__XXX
+ SG_ fixed m1 : 12|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ silent m1 : 11|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ second_active m2 : 10|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ overloaded m1 : 10|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ confirmed m4 : 9|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ learned m2 : 9|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ ineffective m1 : 9|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ first_bin m5 : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ notable m4 : 8|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ bore_hz m3 : 15|16@0+ (1,0) [0|0] "Hz" Vector__XXX
+ SG_ learning m2 : 8|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ automatic m1 : 8|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ kind M : 0|8@1+ (1,0) [0|0] "" Vector__XXX
 
 BO_ 1512 MS_DASH_0: 8 ECU
  SG_ throttle_pct : 55|16@0- (0.1,0) [0|0] "%" Vector__XXX
@@ -822,7 +923,7 @@ CM_ SG_ 785 pump_amps "Dash: meth.pump_amps";
 CM_ SG_ 785 line_psi "Dash: meth.line_psi";
 CM_ BO_ 786 "Water/meth PCB active trouble codes (extension 11): count, then the first seven";
 CM_ SG_ 786 code_count "Dash: meth.code_count";
-CM_ BO_ 787 "Engine pressure node: oil and fuel (extension 12); 0xFFFF: no reading";
+CM_ BO_ 787 "Engine sensor module: oil and fuel (extension 12); 0xFFFF: no reading";
 CM_ SG_ 787 sequence "Dash: pressure_node.sequence";
 CM_ SG_ 787 fuel_psi "Dash: pressure_node.fuel_psi";
 CM_ SG_ 787 oil_psi "Dash: pressure_node.oil_psi";
@@ -838,6 +939,87 @@ CM_ SG_ 1281 cruise_pressed "Dash: wheel.cruise_pressed";
 CM_ BO_ 1283 "Interior light channel (1 upper, 2 lower)";
 CM_ BO_ 1664 "Firmware updates and restarts (firmware_update.h); ops below 0x80 are data frames";
 CM_ BO_ 1665 "Module answers to 0x680 (kind 1 INFO, 2 ACK)";
+CM_ BO_ 790 "Knock commands to the engine sensor module (0x40-0x4D only), acknowledged on 0x317";
+CM_ BO_ 788 "Engine sensor module, laid out as 0x307: Knock detector";
+CM_ SG_ 788 band_share "Dash: knock.reserved";
+CM_ SG_ 788 last_boost_kpa "Dash: knock.last_boost_kpa";
+CM_ SG_ 788 last_rpm "Dash: knock.last_rpm";
+CM_ SG_ 788 event_count "Dash: knock.event_count";
+CM_ SG_ 788 threshold "Dash: knock.threshold";
+CM_ SG_ 788 baseline "Dash: knock.baseline";
+CM_ SG_ 788 energy "Dash: knock.energy";
+CM_ SG_ 788 clipping "Dash: knock.clipping";
+CM_ SG_ 788 sensor_fault "Dash: knock.sensor_fault";
+CM_ SG_ 788 learned "Dash: knock.learned";
+CM_ SG_ 788 critical "Dash: knock.critical";
+CM_ SG_ 788 warning "Dash: knock.warning";
+CM_ SG_ 788 signal_valid "Dash: knock.signal_valid";
+CM_ SG_ 788 enabled "Dash: knock.enabled";
+CM_ BO_ 789 "Engine sensor module, laid out as 0x308: Last knock fault";
+CM_ SG_ 789 data1 "Dash: knock.last_fault.data1";
+CM_ SG_ 789 data0 "Dash: knock.last_fault.data0";
+CM_ SG_ 789 severity "Dash: knock.last_fault.severity";
+CM_ SG_ 789 code "Dash: knock.last_fault.code";
+CM_ BO_ 791 "Engine sensor module, laid out as 0x30A: Answer to a 0x316 command (status 0 ok, 1 unsupported, 2 bad length, 3 clamped, 4 busy)";
+CM_ SG_ 791 schema "Dash: engine.ack.schema";
+CM_ SG_ 791 applied_value "Dash: engine.ack.applied_value";
+CM_ SG_ 791 status "Dash: engine.ack.status";
+CM_ SG_ 791 command "Dash: engine.ack.command";
+CM_ BO_ 792 "Engine sensor module, laid out as 0x30B: Knock detector inner values";
+CM_ SG_ 792 envelope "Dash: knock.hook.envelope";
+CM_ SG_ 792 raw_adc "Dash: knock.hook.raw_adc";
+CM_ SG_ 792 bias_adc "Dash: knock.hook.bias_adc";
+CM_ SG_ 792 event_count "Dash: knock.hook.event_count";
+CM_ SG_ 792 baseline "Dash: knock.hook.baseline";
+CM_ SG_ 792 threshold "Dash: knock.hook.threshold";
+CM_ SG_ 792 rms "Dash: knock.hook.rms";
+CM_ SG_ 792 flags "Dash: knock.hook.flags";
+CM_ BO_ 793 "Engine sensor module, laid out as 0x30C: Knock settings, part 1";
+CM_ SG_ 793 center_hz "Dash: knock.config.center_hz";
+CM_ SG_ 793 gain "Dash: knock.config.gain";
+CM_ SG_ 793 debounce_ms "Dash: knock.config.debounce_ms";
+CM_ SG_ 793 min_map_kpa "Dash: knock.config.min_map_kpa";
+CM_ SG_ 793 min_rpm "Dash: knock.config.min_rpm";
+CM_ SG_ 793 multiplier "Dash: knock.config.multiplier";
+CM_ SG_ 793 threshold_offset "Dash: knock.config.threshold_offset";
+CM_ SG_ 793 flags "Dash: knock.config.flags";
+CM_ BO_ 794 "Engine sensor module, laid out as 0x30D: Knock settings, part 2";
+CM_ SG_ 794 reserved "Dash: knock.config.reserved";
+CM_ SG_ 794 bore_mm "Dash: knock.config.bore_mm";
+CM_ SG_ 794 envelope_alpha "Dash: knock.config.envelope_alpha";
+CM_ SG_ 794 rms_alpha "Dash: knock.config.rms_alpha";
+CM_ SG_ 794 bias_alpha "Dash: knock.config.bias_alpha";
+CM_ SG_ 794 samples_per_update "Dash: knock.config.samples_per_update";
+CM_ SG_ 794 sample_rate_hz "Dash: knock.config.sample_rate_hz";
+CM_ SG_ 794 bandwidth_hz "Dash: knock.config.bandwidth_hz";
+CM_ BO_ 795 "Engine sensor module, laid out as 0x30E: ESP32 knock detail (extension 6): amplifier, frequency, last pass, spectra";
+CM_ SG_ 795 votes "Dash: knock.freq.votes";
+CM_ SG_ 795 amp_room_mv "Dash: knock.amp.room_mv";
+CM_ SG_ 795 agreement_pct "Dash: knock.freq.agreement_pct";
+CM_ SG_ 795 amp_swing_mv "Dash: knock.amp.swing_mv";
+CM_ SG_ 795 crest "Dash: knock.listen.crest";
+CM_ SG_ 795 knock_sample_rate_hz "Dash: knock.freq.sample_rate_hz";
+CM_ SG_ 795 amp_rest_mv "Dash: knock.amp.rest_mv";
+CM_ SG_ 795 background "Dash: knock.listen.background";
+CM_ SG_ 795 found_hz "Dash: knock.freq.found_hz";
+CM_ SG_ 795 amp_top_step "Dash: knock.amp.top_step";
+CM_ SG_ 795 second_normal "Dash: knock.listen.second_normal";
+CM_ SG_ 795 tone_hz "Dash: knock.freq.tone_hz";
+CM_ SG_ 795 amp_step "Dash: knock.amp.step";
+CM_ SG_ 795 second "Dash: knock.listen.second";
+CM_ SG_ 795 filter_hz "Dash: knock.freq.filter_hz";
+CM_ SG_ 795 amp_gain "Dash: knock.amp.gain";
+CM_ SG_ 795 fixed "Dash: knock.amp.fixed";
+CM_ SG_ 795 silent "Dash: knock.amp.silent";
+CM_ SG_ 795 second_active "Dash: knock.freq.second_active";
+CM_ SG_ 795 overloaded "Dash: knock.amp.overloaded";
+CM_ SG_ 795 confirmed "Dash: knock.listen.confirmed";
+CM_ SG_ 795 learned "Dash: knock.freq.learned";
+CM_ SG_ 795 ineffective "Dash: knock.amp.ineffective";
+CM_ SG_ 795 notable "Dash: knock.listen.notable";
+CM_ SG_ 795 bore_hz "Dash: knock.freq.bore_hz";
+CM_ SG_ 795 learning "Dash: knock.freq.learning";
+CM_ SG_ 795 automatic "Dash: knock.amp.automatic";
 CM_ BO_ 1512 "MegaSquirt simplified dash broadcast";
 CM_ SG_ 1512 throttle_pct "Dash: ecu.throttle_pct";
 CM_ SG_ 1512 coolant_c "Dash: ecu.coolant_c";
@@ -1083,19 +1265,23 @@ VAL_ 256 right_state 0 "OFF" 1 "RUNNING" 2 "BRAKE" 3 "TURN" 4 "REVERSE" 5 "BRAKE
 VAL_ 256 left_state 0 "OFF" 1 "RUNNING" 2 "BRAKE" 3 "TURN" 4 "REVERSE" 5 "BRAKE_TURN" 6 "HAZARD" 7 "CUSTOM" 8 "SHOW" ;
 VAL_ 259 kind 1 "ACK" 2 "SETTING" 3 "COLOR" 4 "TEXT" 5 "STATUS" ;
 VAL_ 512 state 0 "BOOT" 1 "RUN" 2 "WARN" 3 "FAULT" 4 "CONFIG" ;
-VAL_ 769 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" ;
+VAL_ 769 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" 76 "KNOCK_BORE" 77 "KNOCK_RELEARN" ;
 VAL_ 768 flow 0 "UNKNOWN" 1 "OK" 2 "LOW_FLOW" 3 "NO_FLOW" ;
 VAL_ 768 state 0 "OFF" 1 "ARMED" 2 "SPRAYING" 3 "FAULT" 4 "TEST" ;
 VAL_ 778 status 0 "OK" 1 "UNSUPPORTED" 2 "BAD_LENGTH" 3 "CLAMPED" 4 "BUSY" ;
-VAL_ 778 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" ;
+VAL_ 778 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" 76 "KNOCK_BORE" 77 "KNOCK_RELEARN" ;
 VAL_ 782 kind 1 "AMPLIFIER" 2 "FREQUENCY" 3 "TONES" 4 "LISTEN" 5 "SPECTRUM" 6 "SPECTRUM_NORMAL" ;
 VAL_ 783 hold 0 "NONE" 1 "DISARMED" 2 "BELOW_BOOST" 3 "RPM_LOW" 4 "RPM_MISSING" 5 "AIR_COLD" 6 "TEMP_SENSOR" 7 "RESTING" 8 "TANK_LOW" 9 "FAULT" 10 "DOSE_LIMIT" ;
 VAL_ 783 kind 1 "ACK" 2 "SETTING" 3 "STATUS" 4 "AIR_TEMPS" ;
 VAL_ 1283 channel 1 "UPPER" 2 "LOWER" ;
-VAL_ 1664 target 1 "GATEWAY" 2 "TAILLIGHTS" 3 "WATER_METH" ;
+VAL_ 1664 target 1 "GATEWAY" 2 "TAILLIGHTS" 3 "WATER_METH" 4 "ENGINE_SENSORS" ;
 VAL_ 1664 op 128 "QUERY" 129 "BEGIN" 130 "BLOCK_END" 131 "END" 132 "ABORT" 133 "CONFIRM" 134 "RESTART" ;
-VAL_ 1665 target 1 "GATEWAY" 2 "TAILLIGHTS" 3 "WATER_METH" ;
+VAL_ 1665 target 1 "GATEWAY" 2 "TAILLIGHTS" 3 "WATER_METH" 4 "ENGINE_SENSORS" ;
 VAL_ 1665 kind 1 "INFO" 2 "ACK" ;
+VAL_ 790 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" 76 "KNOCK_BORE" 77 "KNOCK_RELEARN" ;
+VAL_ 791 status 0 "OK" 1 "UNSUPPORTED" 2 "BAD_LENGTH" 3 "CLAMPED" 4 "BUSY" ;
+VAL_ 791 command 1 "ARM" 2 "PUMP_TEST" 3 "PUMP_STOP" 4 "BOOST_START" 6 "CLEAR_FAULTS" 7 "RESTART" 8 "BENCH" 9 "RELEARN_PUMP_CURRENT" 16 "SETTING" 17 "TUNE_ACTION" 64 "KNOCK_ENABLE" 65 "KNOCK_THRESHOLD" 66 "KNOCK_MULTIPLIER" 67 "KNOCK_MIN_RPM" 68 "KNOCK_MIN_MAP" 69 "KNOCK_HOLD" 70 "KNOCK_LEVEL_GAIN" 71 "KNOCK_CENTER" 72 "KNOCK_BANDWIDTH" 73 "KNOCK_AUTO_FREQUENCY" 74 "KNOCK_CLEAR_EVENTS" 75 "KNOCK_AMP_GAIN" 76 "KNOCK_BORE" 77 "KNOCK_RELEARN" ;
+VAL_ 795 kind 1 "AMPLIFIER" 2 "FREQUENCY" 3 "TONES" 4 "LISTEN" 5 "SPECTRUM" 6 "SPECTRUM_NORMAL" ;
 
 
 SG_MUL_VAL_ 259 ack_command kind 1-1;
@@ -1150,3 +1336,37 @@ SG_MUL_VAL_ 783 ack_value kind 1-1;
 SG_MUL_VAL_ 783 on_ms kind 3-3;
 SG_MUL_VAL_ 783 temps_valid kind 4-4;
 SG_MUL_VAL_ 783 period_ms kind 3-3;
+SG_MUL_VAL_ 795 automatic kind 1-1;
+SG_MUL_VAL_ 795 learning kind 2-2;
+SG_MUL_VAL_ 795 bore_hz kind 3-3;
+SG_MUL_VAL_ 795 notable kind 4-4;
+SG_MUL_VAL_ 795 first_bin kind 5-6;
+SG_MUL_VAL_ 795 ineffective kind 1-1;
+SG_MUL_VAL_ 795 learned kind 2-2;
+SG_MUL_VAL_ 795 confirmed kind 4-4;
+SG_MUL_VAL_ 795 overloaded kind 1-1;
+SG_MUL_VAL_ 795 second_active kind 2-2;
+SG_MUL_VAL_ 795 silent kind 1-1;
+SG_MUL_VAL_ 795 fixed kind 1-1;
+SG_MUL_VAL_ 795 amp_gain kind 1-1;
+SG_MUL_VAL_ 795 filter_hz kind 2-2;
+SG_MUL_VAL_ 795 second kind 4-4;
+SG_MUL_VAL_ 795 bin0 kind 5-6;
+SG_MUL_VAL_ 795 amp_step kind 1-1;
+SG_MUL_VAL_ 795 tone_hz kind 3-3;
+SG_MUL_VAL_ 795 second_normal kind 4-4;
+SG_MUL_VAL_ 795 bin1 kind 5-6;
+SG_MUL_VAL_ 795 amp_top_step kind 1-1;
+SG_MUL_VAL_ 795 found_hz kind 2-2;
+SG_MUL_VAL_ 795 background kind 4-4;
+SG_MUL_VAL_ 795 bin2 kind 5-6;
+SG_MUL_VAL_ 795 amp_rest_mv kind 1-1;
+SG_MUL_VAL_ 795 knock_sample_rate_hz kind 3-3;
+SG_MUL_VAL_ 795 crest kind 4-4;
+SG_MUL_VAL_ 795 bin3 kind 5-6;
+SG_MUL_VAL_ 795 amp_swing_mv kind 1-1;
+SG_MUL_VAL_ 795 agreement_pct kind 2-2;
+SG_MUL_VAL_ 795 bin4 kind 5-6;
+SG_MUL_VAL_ 795 amp_room_mv kind 1-1;
+SG_MUL_VAL_ 795 votes kind 2-2;
+SG_MUL_VAL_ 795 bin5 kind 5-6;

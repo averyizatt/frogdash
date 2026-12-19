@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#090f13">
   <link rel="icon" href="data:,">
   <title>Fox Body · Driver display</title>
-  <link rel="stylesheet" href="style.css?v=36f91f5d0de4">
+  <link rel="stylesheet" href="style.css?v=8a41e1d60c96">
   <link rel="stylesheet" href="review.css?v=4131615d94e6">
   <link rel="stylesheet" href="responsive.css?v=da2c9ab114c3">
 <link rel="stylesheet" href="instruments.css?v=7c7403e858f4">
@@ -161,6 +161,7 @@
         <dl class="meth-live">
           <dt>Line pressure</dt><dd id="meth-board-psi">—</dd>
           <dt>Pump current</dt><dd id="meth-board-amps">—</dd>
+          <dt>Flow now</dt><dd id="meth-board-flow">—</dd>
           <dt>Board supply</dt><dd id="meth-board-volts">—</dd>
           <dt>Valve</dt><dd id="meth-board-valve">—</dd>
           <dt>Key-on pump check</dt><dd id="meth-board-keyon">—</dd>
@@ -168,7 +169,7 @@
           <dt>Pump current trend</dt><dd id="meth-board-trend">—</dd>
           <dt>Trouble codes</dt><dd id="meth-board-codes">—</dd>
         </dl>
-        <h4>Bench test</h4>
+      </div><div class="setting-card" id="meth-bench-card" hidden><h3>Bench test</h3>
         <div class="control-row">
           <button type="button" data-action="meth.bench" data-value="1">VALVE</button>
           <button type="button" data-action="meth.bench" data-value="25600">PUMP</button>
@@ -550,8 +551,8 @@
 <script src="camera.js?v=af4d6ed35d46"></script>
 <script src="dashcam.js?v=59b85171a81e"></script>
 <script src="meth-tune.js?v=116e4dff8b17"></script>
-<script src="demo.js?v=0d492c60519c"></script>
-<script src="app.js?v=5221d024a2d5"></script>
+<script src="demo.js?v=9a077119a69e"></script>
+<script src="app.js?v=f61d5e273c47"></script>
 <!-- Everything else, about four seconds after the gauges' first frame (later.js), one
      file at a time, in this order: ready long before it is opened. -->
 <script type="application/json" id="later-files">[
@@ -563,7 +564,7 @@
   "uPlot.min.css?v=df630c6a8d6f",
   "graphs.css?v=972a51403f2a",
   "mlgplot.css?v=339a52dfa1f6",
-  "operations.js?v=4a8e2a8449eb",
+  "operations.js?v=cea83e000ea5",
   "screen.js?v=49494ac97211",
   "navigation.js?v=2aedf623faf1",
   "map.js?v=207ed548627e",
@@ -572,15 +573,15 @@
   "knock.js?v=2ddd0045ea63",
   "keyboard.js?v=320aa899d03d",
   "ecu-editor.js?v=c9b2dd65d780",
-  "wizard-data.js?v=cd8047d72f5f",
+  "wizard-data.js?v=c712d091dda8",
   "wizard.js?v=87db5197a1db",
   "summary.js?v=10e9f3c08954",
   "uPlot.iife.min.js?v=2d27e8ad3d22",
   "graphs.js?v=4ddec132eab0",
   "mlgplot.js?v=868ca37b6a64",
   "tuning.js?v=0548f65762ac",
-  "alert-rules.js?v=3d90d9270ee8",
-  "alerts.js?v=f10a67091fa1"
+  "alert-rules.js?v=99a54999e5a2",
+  "alerts.js?v=f38ffeff6191"
 ]</script>
 <script src="later.js?v=3dac14eaaaca"></script>
 </body>

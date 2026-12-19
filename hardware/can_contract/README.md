@@ -1,5 +1,9 @@
 # Shared CAN contract: schema 2 plus Frogdash extension 11
 
+`engine_sensors.h` adds the separate oil/fuel/knock prototype's IDs and firmware
+target 4 without changing legacy payloads. See [module split](../../docs/module-split.md)
+for ownership and compatibility.
+
 `include/can_contract/can_protocol.h` preserves the complete existing CCM and
 taillight schema-2 header and appends the Frogdash extension. Existing IDs,
 commands, checksums and schema-2 acknowledgements are unchanged. `sources.json`

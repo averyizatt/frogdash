@@ -68,7 +68,7 @@ def file_name(path):
 
 
 # Modules whose frames come several times a second: a longer silence is worth recording.
-GAP_WATCH = {0x100: 'taillights', 0x300: 'water/meth', 0x500: 'sensor gateway'}
+GAP_WATCH = {0x100: 'taillights', 0x300: 'water/meth', 0x500: 'sensor gateway', 0x313: 'engine sensors'}
 HELD_FLAGS = ('meth.fault_flags', 'sensors.fault_flags')
 FLAG_HOLD_S = 1.5
 
@@ -206,7 +206,11 @@ class State:
                     else:
                         self.flag_since.pop((name, bit), None)
         if "sensors.fault_flags" in signals and isinstance(signals["sensors.fault_flags"].value, int):
-            self.fitted.observe(signals["sensors.fault_flags"].value, now)
+            self.fitted.observe(signals["sensors.fault_flags"].value, now, 0xFFFC if 0x313 in self.frames else 0xFFFF)
+        if can_id == 0x313 and 'pressure_node.oil_psi' in signals:
+            flags = sum(1 << bit for bit, key in enumerate(('pressure_node.oil_psi', 'pressure_node.fuel_psi'))
+                        if signals[key].quality != 'live')
+            self.fitted.observe(flags, now, 3)
         for name, signal in signals.items():
             self.samples[name, can_id] = {"value": signal.value, "quality": signal.quality,
                                          "source_id": can_id, "timestamp_ms": stamp,
@@ -224,7 +228,7 @@ class State:
             self.taillight.observe(data)
         elif can_id == 0x30F:
             self.meth_tune.observe(data)
-        elif can_id == 0x30E:
+        elif can_id == 0x31B or (can_id == 0x30E and 0x314 not in self.frames):
             self.knock_detail.observe(data)
         elif can_id == BLACK_BOX_ID:
             self.meth_black_box.observe(data)
@@ -241,6 +245,8 @@ class State:
         now = self.clock()
         values = {}
         for (name, source), sample in self.samples.items():
+            if name.startswith('knock.') and 0x314 in self.frames and source < 0x313:
+                continue   # Never substitute the PCB's disabled knock state for the sensor node.
             value = {k: v for k, v in sample.items() if k != "seen"}
             age = now - sample["seen"]
             # Event/config replies describe history, not current fault state.
@@ -274,6 +280,14 @@ class State:
                 else:
                     values[name] = {**values[name], "quality": "unavailable", "not_fitted": True}
                     not_fitted.append(name)
+        # Direct pressure telemetry owns these gauges once the node has been heard. A stale
+        # or invalid node stays stale/invalid; a PCB relay must not hide its sensor failure.
+        if 0x313 in self.frames:
+            for target, source in (('engine.oil_pressure_psi', 'pressure_node.oil_psi'),
+                                   ('engine.fuel_pressure_psi', 'pressure_node.fuel_psi')):
+                values[target] = dict(values.get(source, missing))
+                if values[target]['quality'] == 'unavailable' and self.fitted.fitted(target):
+                    values[target]['quality'] = 'fault'
         # Prefer ECU IAT only while its own frame is fresh.
         ecu_iat = values.get("ecu.iat_c")
         if ecu_iat and ecu_iat["quality"] == "live":
@@ -334,7 +348,8 @@ class State:
         modules = {}
         # The comfort module is live from its dashboard heartbeat or its sensor-gateway frames.
         for name, sources in (("taillights", (0x100,)), ("comfort", (0x200, 0x500, 0x501, 0x503)),
-                              ("watermeth", (0x300,)), ("knock", (0x307,))):
+                              ("watermeth", (0x300,)), ("engine_sensors", (0x313,)),
+                              ("knock", (0x314,) if 0x314 in self.frames else (0x307,))):
             if not has_module(name):
                 continue   # Not in this car (system profile): no health to show or alert on
             matching = [v for v in values.values() if v["source_id"] in sources]

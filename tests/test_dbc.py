@@ -11,7 +11,7 @@ try:
 except ImportError:          # Only on the computers that check the code: not on the Pi.
     cantools = None
 
-from hardware.frogdash.protocol import decode
+from hardware.frogdash.protocol import SENSOR_KNOCK_IDS, decode
 
 if cantools:
     from tools import make_dbc
@@ -19,6 +19,7 @@ if cantools:
 
 def fix(frame_id, d, rng):
     """Make a random frame one the dash accepts: version bytes, checksums, report kinds."""
+    frame_id = SENSOR_KNOCK_IDS.get(frame_id, frame_id)   # The engine sensor module's: the same layouts
     if frame_id == 0x205:
         d[0] &= 0x1F; d[2] = 1
     elif frame_id == 0x204:

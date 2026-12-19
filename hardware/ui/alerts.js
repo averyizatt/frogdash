@@ -85,7 +85,7 @@
     if (rule.special?.startsWith('module:')) {
       // As on the Pi: silent while another module is heard (the demo has no bus to check).
       const modules = snapshot?.modules || {}, name = rule.special.slice(7);
-      if (!['taillights', 'comfort', 'watermeth'].some(other => other !== name && modules[other] === 'live')) return null;
+      if (!['taillights', 'comfort', 'watermeth', 'engine_sensors'].some(other => other !== name && modules[other] === 'live')) return null;
       return modules[name] !== 'live';
     }
     if (rule.special === 'charging') {   // The preview leaves out the minutes after a start

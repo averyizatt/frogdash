@@ -86,7 +86,10 @@ async def main(browser_path):
                 await page.locator('[data-ops-tab="software"]').click()
                 # Before the gateway has answered: one row per module, said plainly, and nothing to press.
                 await page.wait_for_function("document.getElementById('fw-state-gateway')?.textContent === 'Not answering'")
-                assert await page.locator('#firmware-modules li').count() == 3
+                assert await page.locator('#firmware-modules li').count() == 4
+                assert await page.locator('#fw-state-engine_sensors').inner_text() == 'Not answering'
+                assert await page.locator('#fw-board-watermeth').inner_text() == 'Board: PCB (rev D)'
+                state.firmware.choose('watermeth', 'prototype')
                 assert await page.locator('#fw-state-taillights').inner_text() == 'Not answering'
                 # The water/meth controller: distinguish no telemetry from an updater that does not answer.
                 assert await page.locator('#fw-state-watermeth').inner_text() == 'Not answering'      # Nothing heard at all
@@ -104,13 +107,13 @@ async def main(browser_path):
                 # The water/meth controller's board (prototype or PCB) chooses its image; one press each way.
                 meth = state.firmware.modules['watermeth']
                 board = page.locator('#fw-board-watermeth')
-                assert await board.inner_text() == 'Board: Prototype (DevKitC-1)'
+                assert await board.inner_text() == 'Board: Combined prototype (DevKitC-1)'
                 assert await page.locator('#fw-board-gateway').is_hidden()          # One board only: no choice.
                 await board.click()
                 await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: PCB (rev D)'")
                 assert meth.board == 'pcb'
                 await board.click()
-                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: Prototype (DevKitC-1)'")
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: Combined prototype (DevKitC-1)'")
                 # After the PCB refused the prototype's image, the same button offers the PCB's.
                 meth.suggest, meth.job = 'pcb', {'state': 'failed', 'message': 'refused', 'progress': 0.0}
                 await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Use PCB (rev D) image'")
@@ -169,6 +172,38 @@ async def main(browser_path):
                 await page.wait_for_function("document.getElementById('fw-state-gateway').textContent === 'Restarted'", timeout=10000)
                 assert 'restarted and answering again' in await page.locator('#fw-detail-gateway').inner_text()
                 assert fw.RESTART in gateway.commands
+                # All four modules answering, each with a newer file on the Pi: four rows inside the card.
+                for name, (target, file, mark) in {'taillights': (2, 'taillights', b''), 'watermeth': (3, 'watermeth-pcb', b'WMPCB-REVD-FROGDASH-IMAGE'),
+                                                   'engine_sensors': (4, 'engine_sensors', fw.SENSORS_MARK)}.items():
+                    other = image + mark
+                    (folder / f'{file}.bin').write_bytes(other)
+                    (folder / f'{file}.json').write_text(json.dumps({'build': NEW, 'size': len(other), 'sha256': hashlib.sha256(other).hexdigest()}))
+                    state.firmware.observe(bytes([fw.INFO, target]) + bytes.fromhex(OLD) + bytes([4, 2]))
+                # The water/meth board is neither heard nor chosen: it asks, and the press answers for the one shown.
+                meth.board, meth.board_explicit, meth.suggest, meth.job = 'pcb', False, None, dict(meth.job, state='idle')
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Is it the PCB (rev D)? Press for yes'")
+                await board.click()
+                await page.wait_for_function("document.getElementById('fw-board-watermeth').textContent === 'Board: PCB (rev D)'")
+                assert (meth.board, meth.board_explicit) == ('pcb', True)
+                for name in ('taillights', 'watermeth', 'engine_sensors'):
+                    await page.wait_for_function(f"document.getElementById('fw-state-{name}').textContent === 'New build ready'")
+                    assert await page.locator(f'#fw-install-{name}').is_visible()
+                await page.locator('#firmware-modules').scroll_into_view_if_needed()
+                assert await page.evaluate('''() => [...document.querySelectorAll('#firmware-modules li, #firmware-modules button')].filter(e => e.offsetParent)
+                    .every(e => { const a = e.getBoundingClientRect(), b = document.getElementById('firmware-modules').getBoundingClientRect();
+                                  return a.left >= b.left && a.right <= b.right && e.scrollWidth <= e.clientWidth + 1; })''')
+                await page.locator('#fw-row-engine_sensors').scroll_into_view_if_needed()
+                last = await page.locator('#fw-row-engine_sensors').bounding_box()
+                assert last['y'] + last['height'] <= 620, last                    # Above the steering column (bottom 100 px)
+                await page.screenshot(path=str(ROOT / '.tmp/firmware-four.png'))
+                # Two boards on the water/meth target: said plainly, and no Install.
+                meth.asked, meth.answers = state.clock(), 0
+                for build in (OLD, NEW):
+                    state.firmware.observe(bytes([fw.INFO, 3]) + bytes.fromhex(build) + bytes([4, 2]))
+                await page.wait_for_function("document.getElementById('fw-state-watermeth').textContent === 'Two boards'")
+                assert await page.locator('#fw-install-watermeth').is_hidden()
+                assert 'both would take the same image' in await page.locator('#fw-detail-watermeth').inner_text()
+                await page.screenshot(path=str(ROOT / '.tmp/firmware-two-boards.png'))
                 assert not errors, errors
             finally:
                 await page.close()

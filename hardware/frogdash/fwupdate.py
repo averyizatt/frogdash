@@ -41,7 +41,8 @@ CHUNK_BYTES, PER_FRAME_2 = 8192, 6
 # within HEALTH_WAIT_S: not confirmed, and the module goes back to its previous firmware.
 HEALTH = {1: ((0x500, 'speed and RPM'),),
           2: ((0x100, 'light state'),),
-          3: ((0x300, 'water/meth state'), (0x307, 'knock state'), (0x30F, 'tuning status'))}
+          3: ((0x300, 'water/meth state'), (0x30F, 'tuning status')),
+          4: ((0x313, 'oil and fuel pressure status'), (0x314, 'knock status'))}
 HEALTH_STEADY_S, HEALTH_WAIT_S, HEALTH_FRESH_S = 3.0, 20.0, 1.5
 TARGET_GATEWAY = 1
 # name (file and API name), label (in sentences), title (on buttons), target, what to tell the driver first,
@@ -54,6 +55,9 @@ MODULES = (
     ('watermeth', 'Water/meth controller', 'Water/meth firmware', 3,
      'Engine off: injection is off for about a minute, and the controller stops the update if boost comes up.',
      ('not answering', "Not answering. Check the ESP32 board's power and CAN wiring")),
+    ('engine_sensors', 'Engine sensor module', 'Engine sensors firmware', 4,
+     'Engine off: oil pressure, fuel pressure and knock readings pause during the update.',
+     ('not answering', 'Check the engine sensor board power and CAN wiring. The prototype needs EngineSensorsPrototype flashed once by USB')),
 )
 # The water/meth board heard on the bus (its state frames arrive) but not answering firmware
 # commands: firmware without the CAN updater, which only a USB flash can replace.
@@ -61,23 +65,39 @@ METH_ON_BUS_SILENT = ('ESP32 board not answering firmware commands',
                       'The ESP32 board is on the bus but does not answer firmware commands, so it cannot be updated from here. '
                       'Flash WaterMethPrototypeV2 to it once by USB')
 # Modules that come as more than one board, each with its own image: (key, label, file on
-# the Pi). The first is the default. The water/meth controller is the DevKitC-1 prototype
+# the Pi). The PCB is the default; the original combined prototype is still selectable.
+# The water/meth controller is the DevKitC-1 prototype
 # (watermeth-latest) or the rev D PCB (WaterMethPCBFrogDash.bin in watermeth-pcb-latest,
 # kept on the Pi as watermeth-pcb). The PCB refuses the prototype's image (its END answers
 # CHECK_FAILED: the board mark is missing); the prototype would take the PCB's image and
 # drive the wrong pins, so the dash will not send it to a board that sends the prototype's
 # knock frame (0x30B: no knock input on the PCB).
-BOARDS = {'watermeth': (('prototype', 'Prototype (DevKitC-1)', 'watermeth'),
-                        ('pcb', 'PCB (rev D)', 'watermeth-pcb'))}
+BOARDS = {'watermeth': (('pcb', 'PCB (rev D)', 'watermeth-pcb'),
+                        ('prototype', 'Combined prototype (DevKitC-1)', 'watermeth'))}
 CHECK_FAILED = 5
-# What each image must and must not carry, checked before a byte is sent: (required, refused).
+# What each image must and must not carry, checked before a byte is sent: (required, refused ones).
 # The PCB's Frogdash build carries its board mark (DIYWaterMethInjection include/pcb_board.h)
 # and never the stand-alone build's; the prototype's image carries no PCB mark at all. The
 # boards check too, but a wrong file is better caught here than after a transfer.
-IMAGE_MARKS = {'watermeth-pcb': (b'WMPCB-REVD-FROGDASH-IMAGE', b'WMPCB-REVD-STANDALONE-IMAGE'),
-               'watermeth': (None, b'WMPCB-REVD')}
+PCB_MARK, SENSORS_MARK, GATEWAY_TEXT = b'WMPCB-REVD', b'ENGINE-SENSORS-DEVKITC1-IMAGE', b'[gateway] firmware'
+PROTOTYPE_TEXT = b'water/meth and knock firmware'   # Its boot line: that image has no mark
+TAILLIGHT_TEXT = b'[update] firmware transfer started'   # Nor has the taillights'
+IMAGE_MARKS = {'gateway': (None, (PCB_MARK, SENSORS_MARK, PROTOTYPE_TEXT, TAILLIGHT_TEXT)),
+               'taillights': (None, (PCB_MARK, SENSORS_MARK, GATEWAY_TEXT, PROTOTYPE_TEXT)),
+               'watermeth-pcb': (b'WMPCB-REVD-FROGDASH-IMAGE', (b'WMPCB-REVD-STANDALONE-IMAGE', SENSORS_MARK, GATEWAY_TEXT, TAILLIGHT_TEXT)),
+               'watermeth': (None, (PCB_MARK, SENSORS_MARK, GATEWAY_TEXT, TAILLIGHT_TEXT)),
+               'engine_sensors': (SENSORS_MARK, (PCB_MARK, GATEWAY_TEXT, TAILLIGHT_TEXT))}
+# The target each file is for. A manifest that names one (the engine sensors' does) must agree.
+IMAGE_TARGETS = {'gateway': 1, 'taillights': 2, 'watermeth': 3, 'watermeth-pcb': 3, 'engine_sensors': 4}
 PCB_ON_PROTOTYPE = ('This controller sends the knock frame only the prototype board sends: '
                     'the PCB image would drive the wrong pins on it. Set the board to Prototype')
+# The PCB and the combined prototype both answer as target 3. An update would go into both, and
+# the prototype would take the PCB's image. Seen in the car on 2026-12-18: two different 0x300
+# and 0x303 in turn. Told from two answers to one question, both boards' own frames, or the
+# state frame (0x300, every 50 ms or slower from one board) arriving faster than one sends it.
+TWO_BOARDS = ('Two boards answer as the water/meth controller (the PCB and the old prototype), and both would take the '
+              'same image. Flash EngineSensorsPrototype to the prototype once by USB, or unplug one of them')
+TWO_ANSWERS_S, STATE_WINDOW_S, STATE_MOST_HZ, TWO_BOARDS_KEPT_S = .5, 2.0, 26, 50.0
 MAX_IMAGE = 0x330000
 QUERY_EVERY_S = 20
 BLOCK_TRIES = 8
@@ -98,6 +118,11 @@ MOST_CLEAN_TO_SPEED_UP = 32
 # go out again. The module answers a block it already has with OK, so a lost answer costs a
 # frame, not a block; a module still writing its flash gets the longer second wait.
 FIRST_ANSWER_S, SECOND_ANSWER_S = .4, 1.5
+# The end of the image: the module checks all of it before it answers, then restarts 0.3 s
+# later, so its one answer can be lost for good (the gateway's CAN controller sends a frame
+# once and never repeats it). No answer after END_ANSWER_S: ask what it is doing instead.
+# Below the module's 5 s limit for a quiet transfer, so a lost END can still be sent again.
+END_ANSWER_S, END_TRIES = 3.0, 6
 
 
 def crc16(data, crc=0xFFFF):
@@ -141,7 +166,8 @@ def load_image(folder, name):
     if not 0 < build <= 0xFFFFFFFF:
         return None, 'The firmware file has no build number'
     required, refused = IMAGE_MARKS.get(name, (None, None))
-    if (required and required not in data) or (refused and refused in data):
+    if ((required and required not in data) or any(mark in data for mark in refused or ())
+            or manifest.get('target', IMAGE_TARGETS.get(name)) != IMAGE_TARGETS.get(name)):
         return None, ("The firmware file is not this board's image (its board mark is wrong): "
                       'press Update now to download it again')
     return {**manifest, 'build': f'{build:08x}'}, data
@@ -191,6 +217,10 @@ class ModuleFirmware:
         self._looked = None
         self.boards = BOARDS.get(name, ())   # Its boards, when it comes as more than one
         self.board = self.boards[0][0] if self.boards else None
+        self.board_explicit = False  # Chosen with the Board button, not only heard or the default
+        self.asked, self.answers = None, 0   # Our last question, and how many boards answered it
+        self.state_seen, self.fast = None, 0   # 0x300's count when last looked; windows too fast for one board
+        self.two_at = None           # When two boards were last told apart on this target
         self.suggest = None          # A board whose image to offer after this one's was refused
         self.saved = lambda: None    # Set by Firmware: keeps the board choice
 
@@ -208,6 +238,7 @@ class ModuleFirmware:
             return 'Unknown board'
         if self.busy() or self.blocked():
             return 'A module is being updated or restarted'
+        self.board_explicit = True
         if board != self.board:
             self.board, self._looked = board, None
             self.saved()
@@ -215,6 +246,7 @@ class ModuleFirmware:
         if self.suggest == board or self.job['state'] == 'failed':
             self.job = {'state': 'idle', 'message': '', 'progress': 0.0}
         self.suggest = None
+        self.saved()
         return None
 
     def detected(self):
@@ -229,21 +261,50 @@ class ModuleFirmware:
     def follow_board(self):
         """Set the board to the one heard, so the right image goes to it. The Board button is
         for when neither is heard (older PCB firmware sends no 0x311)."""
+        self.watch_for_two()
         seen = self.detected()
+        if self.two_boards():
+            return                   # Neither is the board: nothing to follow
         if seen and seen != self.board and not self.busy() and seen in (key for key, _, _ in self.boards):
-            self.board, self._looked, self.suggest = seen, None, None
+            self.board, self._looked, self.suggest, self.board_explicit = seen, None, None, False
             self.saved()
             self.log('info', f'{self.label}: board set to {self.board_label()} (heard on the bus)')
 
     def prototype_heard(self):
         """The water/meth controller sends the knock frame (0x30B), which only the prototype's
         firmware does: the PCB has no knock input."""
-        return self.name == 'watermeth' and self.state.controls.live('knock.hook.flags', 0x30B, 3) is not None
+        sample = self.state.samples.get(('knock.hook.flags', 0x30B))
+        return (self.name == 'watermeth' and sample is not None and sample['quality'] == 'live'
+                and self.state.clock() - sample['seen'] <= 3)
+
+    def watch_for_two(self):
+        """Notice a second board on the water/meth target (TWO_BOARDS). Two windows in a row:
+        frames read late, in a bunch, can make one window look too fast."""
+        if self.name != 'watermeth':
+            return
+        now = self.state.clock()
+        if self.state.controls.live('meth.supply_v', 0x311, 3) is not None and self.prototype_heard():
+            self.two_at = now
+        count = (self.state.frames.get(0x300) or {}).get('count', 0)
+        if self.state_seen is None or now - self.state_seen[0] > 5 * STATE_WINDOW_S:
+            self.state_seen, self.fast = (now, count), 0
+        elif now - self.state_seen[0] >= STATE_WINDOW_S:
+            rate = (count - self.state_seen[1]) / (now - self.state_seen[0])
+            self.state_seen, self.fast = (now, count), self.fast + 1 if rate > STATE_MOST_HZ else 0
+            if self.fast >= 2:
+                self.two_at = now
+
+    def two_boards(self):
+        return self.two_at is not None and self.state.clock() - self.two_at < TWO_BOARDS_KEPT_S
 
     # ---- what the dash knows ----
     def observe(self, data):
         if len(data) != 8 or data[1] != self.target or data[0] not in (INFO, ACK):
             return
+        if data[0] == INFO and self.boards and not self.busy() and self.asked is not None:
+            self.answers += 1
+            if self.answers > 1 and self.state.clock() - self.asked <= TWO_ANSWERS_S:
+                self.two_at = self.state.clock()
         if data[0] == INFO:
             self.installed, self.flags, self.version, self.heard = data[2:6].hex(), data[6], data[7], self.state.clock()
         if self.busy():
@@ -295,6 +356,7 @@ class ModuleFirmware:
     def snapshot(self):
         self.follow_board()
         manifest, reason = self.available()
+        two = self.two_boards()
         answered = self.heard is not None and self.state.clock() - self.heard < 3 * QUERY_EVERY_S
         new = bool(manifest) and answered and manifest['build'] != self.installed
         # The system version (VERSION) the Pi's file was built at, when the workflow named it.
@@ -310,17 +372,21 @@ class ModuleFirmware:
             note, short = 'Up to date', f'version {version}, build {self.installed}, up to date'
         else:
             note, short = 'Up to date', f'build {self.installed}, up to date'
+        if two:
+            note, short = TWO_BOARDS, 'two boards answer: see Software and power'
         return {'name': self.name, 'label': self.label, 'title': self.title, 'warning': self.warning,
                 'installed': self.installed if answered else None,
                 'can_restart': answered and not self.busy() and not self.blocked(),
                 'on_trial': bool(answered and self.flags & ON_TRIAL), 'available': manifest['build'] if manifest else None,
                 'available_version': version, 'installed_version': version if answered and manifest and not new else None,
-                'can_install': bool(manifest) and answered and not self.busy() and not self.blocked(),
+                'can_install': bool(manifest) and answered and not two and not self.busy() and not self.blocked(),
                 'new': new, 'note': note, 'short': short, 'job': dict(self.job),
                 # A module that comes as more than one board: which it is set to, and which
                 # image to offer after this one's was refused.
                 **({'board': self.board, 'boards': [{'key': key, 'label': label} for key, label, _ in self.boards],
-                    'board_label': self.board_label(), 'board_detected': self.detected(), 'suggest_board': self.suggest,
+                    'board_label': self.board_label(), 'board_detected': None if two else self.detected(), 'two_boards': two,
+                    # False: nothing heard says which board it is, and nobody has said.
+                    'board_known': self.board != 'pcb' or self.board_explicit or self.detected() == 'pcb', 'suggest_board': self.suggest,
                     'suggest_label': self.board_label(self.suggest) if self.suggest else None} if self.boards else {})}
 
     # ---- talking to the module ----
@@ -358,6 +424,37 @@ class ModuleFirmware:
                 return reply
         return None
 
+    async def ask_patiently(self, payload, match, timeout):
+        """One question while the module may be restarting: a bus that takes no frames for a
+        moment (nobody to acknowledge them while it is down) or a can0 that is being brought
+        up again counts as no answer, after a pause. The last such trouble is kept to report."""
+        try:
+            return await self.ask(payload, match, timeout, tries=1)
+        except Failure as failure:
+            self.bus_trouble = str(failure)
+            await self.sleep(1.0)
+            return None
+
+    async def end(self, data, info, ack):
+        """Ask the module to check the whole image and start it. Its answer, or None when the
+        answer was lost but the module is past the transfer: what it runs next tells the rest."""
+        payload = command(END, self.target, zlib.crc32(data).to_bytes(4, 'big'))
+        answered = lambda reply: ack(END)(reply) or (reply[0] == ACK and reply[3] == BUSY)
+        send = True
+        for _ in range(END_TRIES):
+            if send:
+                reply = await self.ask_patiently(payload, answered, END_ANSWER_S)
+                if reply:
+                    return reply
+            reply = await self.ask_patiently(command(QUERY, self.target), lambda r: info(r) or answered(r), 1.0)
+            if reply and reply[0] == ACK:
+                return reply                  # Late: checking the image took a while
+            if reply and not reply[6] & UPDATING:
+                break                         # It took END: restarted, or about to
+            send = bool(reply)                # Still receiving: END itself was lost. Silent: busy checking, or restarting
+        self.log('warning', f'{self.label}: no answer to the end of the transfer; checking which build it runs')
+        return None
+
     def progress(self, message, fraction=None):
         self.job = {'state': 'running', 'message': message, 'progress': self.job['progress'] if fraction is None else round(fraction, 3)}
 
@@ -365,6 +462,7 @@ class ModuleFirmware:
         """Ask which build is running. Quiet when nothing can be sent."""
         if self.busy() or not self.state.controls.sender or not self.state.connected:
             return
+        self.asked, self.answers = self.state.clock(), 0
         try:
             await self.state.controls.sender(ID_COMMAND, command(QUERY, self.target))
         except OSError:
@@ -386,8 +484,12 @@ class ModuleFirmware:
         if rolling(self.state):
             return 'Stop the car first: the module does nothing else while it is being updated'
         self.follow_board()
+        if self.two_boards():
+            return TWO_BOARDS
         if self.board == 'pcb' and self.prototype_heard():
             return PCB_ON_PROTOTYPE
+        if self.board == 'pcb' and not self.detected() and not self.board_explicit:
+            return 'Board not identified: choose the installed water/meth board before installing firmware'
         manifest, data = self.available(fresh=True)
         if not manifest:
             return data
@@ -480,16 +582,17 @@ class ModuleFirmware:
                               (number + 1) / blocks * .9)
             self.took = self.state.clock() - began
             self.progress('Checking the firmware', .92)
-            reply = await self.ask(command(END, target, zlib.crc32(data).to_bytes(4, 'big')), ack(END), 20.0, tries=1)
-            if not reply:
-                raise Failure(f'The {self.label.lower()} did not answer after the transfer: its old firmware is still in place')
-            if reply[3] == CHECK_FAILED and self.boards and self.board == self.boards[0][0] and len(self.boards) > 1:
+            self.bus_trouble = ''
+            reply = ended = await self.end(data, info, ack)
+            if reply and reply[3] == BUSY:
+                raise Failure(f'The {self.label.lower()} stopped the update because it was needed; its old firmware is still running. {self.warning}')
+            if reply and reply[3] == CHECK_FAILED and self.name == 'watermeth' and self.board == 'prototype':
                 # Every block arrived intact, so the image itself was refused: most likely the
                 # other board, which takes only its own image (the PCB checks for its mark).
-                self.suggest = self.boards[1][0]
+                self.suggest = 'pcb'
                 raise Failure(f'The {self.label.lower()} refused the {self.board_label().lower()} image (its check failed) and keeps its old firmware. '
                               f'It is probably the {self.board_label(self.suggest)}: switch to its image and install again')
-            if reply[3] != OK:
+            if reply and reply[3] != OK:
                 raise Failure(f'The {self.label.lower()} {STATUS.get(reply[3], "refused the image")}: its old firmware is still running')
             # It restarts into the new image, on trial. Confirm it only once it answers as that
             # build and its own messages are back (frames from here on are the new firmware's).
@@ -498,23 +601,29 @@ class ModuleFirmware:
             restarted = self.state.clock()
             running, other = None, 0
             for _ in range(40):
-                reply = await self.ask(command(QUERY, target), info, 1.0, tries=1)
+                reply = await self.ask_patiently(command(QUERY, target), info, 1.0)
                 if reply:
                     running, self.version = reply[2:6].hex(), reply[7]
                     if running == build:
                         break
                     other += 1
+                    if other >= 5 and not ended:   # The end of the transfer never got through, or the image was refused
+                        raise Failure(f'The {self.label.lower()} still runs build {running}: the new one was not started. Install it again')
                     if other >= 5:   # Keeps answering as another build: the new one did not start.
                         raise Failure(f'The {self.label.lower()} went back to its previous firmware (build {running}): the new one did not start')
                     await self.sleep(1.0)
             if running != build:
-                raise Failure(f'The {self.label.lower()} did not come back. If it stays silent it returns to its previous firmware by itself within two minutes')
+                raise Failure(f'The {self.label.lower()} did not come back. If it stays silent it returns to its previous firmware by itself within two minutes'
+                              + (f'. Last trouble: {self.bus_trouble}' if self.bus_trouble else ''))
             self.progress(f'Checking the {self.label.lower()} works on build {build}', .97)
             working, names = await self.working(restarted)
             if not working:
                 raise Failure(f'The {self.label.lower()} runs build {build}, but its {words(names)} did not come back steadily: '
                               'not confirmed, so it returns to its previous firmware by itself within two minutes')
-            reply = await self.ask(command(CONFIRM, target, bytes.fromhex(build)), ack(CONFIRM), 1.0, tries=5)
+            for _ in range(5):
+                reply = await self.ask_patiently(command(CONFIRM, target, bytes.fromhex(build)), ack(CONFIRM), 1.0)
+                if reply:
+                    break
             if not reply or reply[3] != OK:
                 raise Failure(f'The {self.label.lower()} is running build {build} but did not take the confirmation; it will return to its previous firmware')
             self.flags &= ~ON_TRIAL   # Confirmed: it keeps this firmware.
@@ -526,8 +635,9 @@ class ModuleFirmware:
             self.job = {'state': 'done', 'message': f'{self.label} updated to build {build}{speed}{checked}', 'progress': 1.0}
             self.log('info', self.job['message'] + self.trouble())
         except Failure as failure:
+            phase = self.job['message']
             self.job = {'state': 'failed', 'message': str(failure), 'progress': self.job['progress']}
-            self.log('error', f'{self.label} update failed: {failure}' + self.trouble())
+            self.log('error', f'{self.label} update failed during {phase}: {failure}' + self.trouble())
             try:   # Tell the module to drop a transfer that is still open. Harmless otherwise.
                 await self.state.controls.sender(ID_COMMAND, command(ABORT, target))
             except (OSError, TypeError):
@@ -654,7 +764,8 @@ class ModuleFirmware:
 
 # The dash's module names (snapshot['modules'], state.GAP_WATCH) each firmware target
 # speaks for: while it is updated or restarted they are quiet on purpose.
-QUIET = {'gateway': ('comfort', 'sensor gateway'), 'taillights': ('taillights',), 'watermeth': ('watermeth', 'knock', 'water/meth')}
+QUIET = {'gateway': ('comfort', 'sensor gateway'), 'taillights': ('taillights',),
+         'watermeth': ('watermeth', 'water/meth'), 'engine_sensors': ('engine_sensors', 'engine sensors', 'knock')}
 
 
 class Firmware:
@@ -672,6 +783,8 @@ class Firmware:
             module.saved = self.save_boards
             if chosen.get(module.name) in (key for key, _, _ in module.boards):
                 module.board = chosen[module.name]
+                heard = chosen.get('heard')
+                module.board_explicit = not (isinstance(heard, list) and module.name in heard)
 
     def load_boards(self):
         try:
@@ -684,6 +797,10 @@ class Firmware:
         if not self.boards_file:
             return
         chosen = {name: module.board for name, module in self.modules.items() if module.boards}
+        # Only heard, not chosen: a different board fitted later must be heard, or chosen, again.
+        heard = [name for name, module in self.modules.items() if module.boards and not module.board_explicit]
+        if heard:
+            chosen['heard'] = heard
         try:
             temporary = self.boards_file.with_name(self.boards_file.name + '.tmp')
             temporary.write_text(json.dumps(chosen) + '\n', encoding='utf-8')
@@ -707,7 +824,11 @@ class Firmware:
 
     def quiet(self):
         """The dash's names for the modules being updated or restarted now."""
-        return {name for target, module in self.modules.items() if module.busy() for name in QUIET.get(target, ())}
+        quiet = {name for target, module in self.modules.items() if module.busy() for name in QUIET.get(target, ())}
+        meth = self.modules.get('watermeth')
+        if meth and meth.busy() and meth.board == 'prototype':
+            quiet.add('knock')
+        return quiet
 
     def snapshot(self):
         return {name: module.snapshot() for name, module in self.modules.items()}

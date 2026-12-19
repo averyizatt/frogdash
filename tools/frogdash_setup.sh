@@ -26,6 +26,7 @@ TAILLIGHT_FW_URL=${FROGDASH_TAILLIGHT_FW_URL:-https://github.com/averyizatt/Cust
 WATERMETH_FW_URL=${FROGDASH_WATERMETH_FW_URL:-https://github.com/averyizatt/DIYWaterMethInjection/releases/download/watermeth-latest}
 # The water/meth controller PCB (rev D) has its own image, in a release of its own.
 WATERMETH_PCB_FW_URL=${FROGDASH_WATERMETH_PCB_FW_URL:-https://github.com/averyizatt/DIYWaterMethInjection/releases/download/watermeth-pcb-latest}
+ENGINE_SENSORS_FW_URL=${FROGDASH_ENGINE_SENSORS_FW_URL:-https://github.com/averyizatt/DIYWaterMethInjection/releases/download/engine-sensors-latest}
 # TunerStudio MS for Linux, from its publisher. The archive must match this SHA-256.
 TS_URL=${FROGDASH_TS_URL:-https://www.tunerstudio.com/downloads2/TunerStudioMS_v3.3.01.tar.gz}
 TS_SHA=${FROGDASH_TS_SHA:-4f4781a6ff90127ef36672cc43d3edc78c4f61ef682dca38a02f9e17e652517f}
@@ -676,6 +677,7 @@ module_firmware "${FD_TAILLIGHTS:-1}" taillights "Taillight firmware file" "$TAI
 module_firmware "${FD_WATERMETH:-1}" watermeth "Water/meth firmware file" "$WATERMETH_FW_URL"
 # And for the PCB: both are kept, so the dash can send either (its board setting chooses).
 module_firmware "${FD_WATERMETH:-1}" watermeth-pcb "Water/meth PCB firmware file" "$WATERMETH_PCB_FW_URL" WaterMethPCBFrogDash
+module_firmware "${FD_ENGINE_SENSORS:-1}" engine_sensors "Engine sensors firmware file" "$ENGINE_SENSORS_FW_URL" engine-sensors-firmware
 
 # --- Phone hotspot: the dash's own Wi-Fi network for logs, faults and updates from a phone ---
 # Off until switched on under Controls > Wi-Fi. Made on a Wi-Fi adapter the dash cam does

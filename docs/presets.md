@@ -48,7 +48,7 @@ The dash's screen hides the map, the race timer and a missing module's screens t
 | `camera.enabled`, `.rotate` | Reverse camera on the Pi's camera connector |
 | `dashcam.enabled` | Wi-Fi dash cam view |
 | `power` | `pisugar3` or `none` |
-| `modules.gateway`, `.taillights`, `.watermeth` | The Frogdash modules on the bus. A module's own screens (knock monitor and water/meth panel; taillight controls) are shown only with it |
+| `modules.gateway`, `.taillights`, `.watermeth`, `.engine_sensors` | The Frogdash modules on the bus. A module's own screens (water/meth panel; knock monitor, with `watermeth` or `engine_sensors`; taillight controls) are shown only with it. `engine_sensors` is the separate oil, fuel and knock board ([module split](module-split.md)) |
 | `features.map`, `.race` | The map and the race timer on the dash's screen |
 | `signals.<name>` | Where each car signal comes from (`turn_left`, `turn_right`, `brake`, `lights`, `reverse`, `fuel`): `module`, `ecu`, `gpio` (with `pin`, `active_low`), `adc` (fuel: `adc_channel`, `empty_mv`, `full_mv`), `can` (`can_id` and `bit`; fuel: `byte`, `full_raw`) or `none`. See [car-signals.md](car-signals.md) |
 | `tunerstudio` | TunerStudio on the dash screen (MegaSquirt, Speeduino, rusEFI) |
@@ -89,8 +89,8 @@ In `presets/`:
   GPS, modules, PiSugar, Terminal or uploads; the screen's own mode; the Pi's own time
   zone. The dash's Setup (1.3) fills in the rest.
 - **`foxbody`**: the car Frogdash was built in, exactly as it ran before profiles: the
-  Waveshare RS485 CAN HAT, a USB GPS also sent on the bus, the gateway, taillights and
-  water/meth modules, a PiSugar 3, the Terminal, America/Denver, the "Foxbody Dash"
+  Waveshare RS485 CAN HAT, a USB GPS also sent on the bus, the gateway, taillights,
+  water/meth and engine sensor modules, a PiSugar 3, the Terminal, America/Denver, the "Foxbody Dash"
   hotspot, reports to averyizatt/frogdash and the 1920 × 720 panel.
 
 The installer writes the profile (`--preset`, `--oscillator`, `--interrupt`,

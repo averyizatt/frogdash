@@ -29,9 +29,9 @@ METH_COMMANDS = {1: 'ARM', 2: 'PUMP_TEST', 3: 'PUMP_STOP', 4: 'BOOST_START', 6: 
                  0x10: 'SETTING', 0x11: 'TUNE_ACTION', 0x40: 'KNOCK_ENABLE', 0x41: 'KNOCK_THRESHOLD',
                  0x42: 'KNOCK_MULTIPLIER', 0x43: 'KNOCK_MIN_RPM', 0x44: 'KNOCK_MIN_MAP', 0x45: 'KNOCK_HOLD',
                  0x46: 'KNOCK_LEVEL_GAIN', 0x47: 'KNOCK_CENTER', 0x48: 'KNOCK_BANDWIDTH', 0x49: 'KNOCK_AUTO_FREQUENCY',
-                 0x4A: 'KNOCK_CLEAR_EVENTS', 0x4B: 'KNOCK_AMP_GAIN'}
+                 0x4A: 'KNOCK_CLEAR_EVENTS', 0x4B: 'KNOCK_AMP_GAIN', 0x4C: 'KNOCK_BORE', 0x4D: 'KNOCK_RELEARN'}
 FW_OPS = {0x80: 'QUERY', 0x81: 'BEGIN', 0x82: 'BLOCK_END', 0x83: 'END', 0x84: 'ABORT', 0x85: 'CONFIRM', 0x86: 'RESTART'}
-FW_TARGETS = {1: 'GATEWAY', 2: 'TAILLIGHTS', 3: 'WATER_METH'}
+FW_TARGETS = {1: 'GATEWAY', 2: 'TAILLIGHTS', 3: 'WATER_METH', 4: 'ENGINE_SENSORS'}
 TEMP = (1 / 18, -160 / 9)     # MegaSquirt temperatures: tenths of a degree F, shown in degrees C
 
 
@@ -181,7 +181,7 @@ MESSAGES = [
         sig('warning_count', 'nib@7.0', key='meth.warning_count'), sig('fault_count', 'nib@7.4', key='meth.fault_count')]),
     (0x312, 'METH_BOARD_CODES', 8, 'WATERMETH', 'Water/meth PCB active trouble codes (extension 11): count, then the first seven', [
         sig('code_count', 'u8@0', key='meth.code_count'), *[sig(f'code{n + 1}', f'u8@{n + 1}') for n in range(7)]]),
-    (0x313, 'ENGINE_PRESSURE_NODE', 8, 'WATERMETH', 'Engine pressure node: oil and fuel (extension 12); 0xFFFF: no reading', [
+    (0x313, 'ENGINE_PRESSURE_NODE', 8, 'ENGINE_SENSORS', 'Engine sensor module: oil and fuel (extension 12); 0xFFFF: no reading', [
         sig('oil_psi', 'u16@0', .1, unit='psi', key='pressure_node.oil_psi'),
         sig('fuel_psi', 'u16@2', .1, unit='psi', key='pressure_node.fuel_psi'),
         *bits(4, None, 'oil_valid', 'fuel_valid'), sig('sequence', 'u8@5', key='pressure_node.sequence')]),
@@ -201,6 +201,14 @@ MESSAGES = [
         sig('kind', 'u8@0', choices={1: 'INFO', 2: 'ACK'}), sig('target', 'u8@1', choices=FW_TARGETS),
         sig('build', 'u32@2'), sig('flags', 'u8@6')]),
 ]
+# The engine sensor module's knock frames: the water/meth controller's own layouts on IDs of
+# their own (hardware/can_contract/include/can_contract/engine_sensors.h).
+SENSOR_KNOCK = {0x307: 0x314, 0x308: 0x315, 0x301: 0x316, 0x30A: 0x317, 0x30B: 0x318, 0x30C: 0x319, 0x30D: 0x31A, 0x30E: 0x31B}
+for _old, _name, _length, _sender, _comment, _signals in list(MESSAGES):
+    if _old in SENSOR_KNOCK:
+        MESSAGES.append((SENSOR_KNOCK[_old], 'SENSORS_' + _name, _length, 'FROGDASH' if _old == 0x301 else 'ENGINE_SENSORS',
+                         'Knock commands to the engine sensor module (0x40-0x4D only), acknowledged on 0x317' if _old == 0x301 else
+                         f'Engine sensor module, laid out as 0x{_old:03X}: {_comment.replace("0x301", "0x316")}', _signals))
 
 # MegaSquirt dash broadcast. Simplified set at 0x5E8..0x5EB.
 ECU_SIMPLE = [

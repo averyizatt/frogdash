@@ -6,7 +6,7 @@ from hardware.frogdash import cancheck, protocol
 from hardware.frogdash.alerts import module_quiet
 from hardware.frogdash.state import State
 
-NONE = {'gateway': False, 'taillights': False, 'watermeth': False}
+NONE = {'gateway': False, 'taillights': False, 'watermeth': False, 'engine_sensors': False}
 
 
 class ModulePresenceTests(unittest.TestCase):

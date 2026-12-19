@@ -12,7 +12,7 @@ class ProtocolTests(unittest.TestCase):
     def test_all_contract_lengths_and_short_frames(self):
         for identifier, length in LENGTHS.items():
             data = bytearray(length)
-            if identifier == 0x30A:
+            if identifier in (0x30A, 0x317):
                 data[3] = 2
             if identifier == 0x205:
                 data[2] = 1
@@ -20,7 +20,7 @@ class ProtocolTests(unittest.TestCase):
                 data[0] = 5  # Taillight status report.
             if identifier == 0x30F:
                 data[0] = 3  # Water/meth tuning status report.
-            if identifier == 0x30E:
+            if identifier in (0x30E, 0x31B):
                 data[0] = 1  # Knock detail: the amplifier report.
             if identifier == 0x501:
                 data[3] = 1

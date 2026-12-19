@@ -130,6 +130,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.state = State('socketcan', clock=lambda: self.now)
         self.state.connected = True
         self.manager = Firmware(self.state, self.folder, sleep=self.sleep)
+        self.manager.choose('watermeth', 'prototype')  # Existing combined-board fixtures.
         self.state.firmware = self.manager
         self.firmware = self.manager.modules['gateway']
         self.module = Module(self, out=self.folder / 'received.bin')
@@ -258,13 +259,126 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(job['state'], 'done', job)
         self.assertIn(bytes([fwupdate.CONFIRM, 1]), [frame[:2] for frame in self.module.sent])
 
-    async def test_the_water_meth_controller_is_checked_by_its_own_three_messages(self):
+    async def test_water_meth_health_does_not_depend_on_the_separate_knock_module(self):
         image = self.compressible()
         self.publish(image, NEW, 'watermeth')
         self.use(Module(self, out=self.folder / 'received.bin', v1=False, target=3))
         job = await self.install(name='watermeth')
         self.assertEqual(job['state'], 'done', job)
-        self.assertIn('working: its water/meth state, knock state and tuning status back', job['message'])
+        self.assertIn('working: its water/meth state and tuning status back', job['message'])
+
+    async def test_lost_final_ack_still_checks_and_confirms_the_new_build(self):
+        async def sender(identifier, data):
+            if data[0] == fwupdate.END:
+                self.module.lose_replies.add(self.module.replies + 1)
+            await self.module.sender(identifier, data)
+        self.state.controls.attach(sender)
+        original = self.firmware.expect
+        async def quick(match, timeout):
+            return await original(match, min(timeout, .02))
+        self.firmware.expect = quick
+        job = await self.install()
+        self.assertEqual(job['state'], 'done', job)
+        self.assertEqual(self.module.restarts, 1)
+        self.assertIn(bytes([fwupdate.CONFIRM, 1]), [frame[:2] for frame in self.module.sent])
+
+    def short_waits(self):
+        """Waits for answers that never come, cut short: the dash's clock here is the test's."""
+        original = self.firmware.expect
+        async def quick(match, timeout):
+            return await original(match, min(timeout, .05))
+        self.firmware.expect = quick
+
+    async def test_a_lost_end_command_is_sent_again_while_the_transfer_is_open(self):
+        """The gateway never got END: it still reports a transfer open, so END goes again."""
+        ends = []
+        async def sender(identifier, data):
+            if data[0] == fwupdate.END:
+                ends.append(data)
+                if len(ends) == 1:
+                    self.module.lose_frames.add(len(self.module.sent))
+            await self.module.sender(identifier, data)
+        self.state.controls.attach(sender)
+        self.short_waits()
+        job = await self.install()
+        self.assertEqual((job['state'], len(ends), self.module.restarts), ('done', 2, 1), job)
+
+    async def test_the_gateway_is_the_only_other_node_and_takes_the_bus_down_with_its_restart(self):
+        """After the image (90%) the gateway restarts. With nobody else there to acknowledge,
+        the bus takes no frames for a while: the dash waits instead of failing."""
+        down = []
+        async def sender(identifier, data):
+            if self.module.restarts and len(down) < 6:
+                down.append(data[0])
+                raise TimeoutError
+            await self.module.sender(identifier, data)
+        self.state.controls.attach(sender)
+        job = await self.install()
+        self.assertEqual((job['state'], len(down)), ('done', 6), job)
+        self.assertIn(bytes([fwupdate.CONFIRM, 1]), [frame[:2] for frame in self.module.sent])
+
+    async def test_can0_brought_up_again_while_the_gateway_restarts_or_is_confirmed(self):
+        for when in (fwupdate.QUERY, fwupdate.CONFIRM):
+            with self.subTest(when=when):
+                self.use(Module(self, out=self.folder / 'received.bin'))
+                cut = []
+                async def sender(identifier, data):
+                    if self.module.restarts and data[0] == when and len(cut) < 2:
+                        cut.append(1)
+                        raise OSError(errno.ENETDOWN, 'Network is down')
+                    await self.module.sender(identifier, data)
+                self.state.controls.attach(sender)
+                job = await self.install()
+                self.assertEqual((job['state'], len(cut)), ('done', 2), job)
+
+    async def test_a_gateway_that_never_comes_back_names_the_last_bus_trouble(self):
+        async def sender(identifier, data):
+            if self.module.restarts:
+                raise TimeoutError
+            await self.module.sender(identifier, data)
+        self.state.controls.attach(sender)
+        job = await self.install()
+        self.assertEqual(job['state'], 'failed')
+        self.assertIn('did not come back', job['message'])
+        self.assertIn('the bus took no frames', job['message'])
+
+    async def test_an_end_that_was_refused_and_never_answered_is_not_called_installed(self):
+        """The image was refused and that answer was lost: the old build keeps answering."""
+        self.use(Module(self, out=self.folder / 'received.bin', fail_finish=True))
+        async def sender(identifier, data):
+            if data[0] == fwupdate.END:
+                self.module.lose_replies.add(self.module.replies + 1)
+            await self.module.sender(identifier, data)
+        self.state.controls.attach(sender)
+        self.short_waits()
+        job = await self.install()
+        self.assertEqual(job['state'], 'failed')
+        self.assertIn(f'still runs build {OLD}: the new one was not started', job['message'])
+        self.assertNotIn(bytes([fwupdate.CONFIRM, 1]), [frame[:2] for frame in self.module.sent])
+
+    async def test_fourth_target_installs_sensor_image_and_checks_its_own_messages(self):
+        image = self.compressible() + b'ENGINE-SENSORS-DEVKITC1-IMAGE-1'
+        self.publish(image, NEW, 'engine_sensors')
+        self.use(Module(self, out=self.folder / 'sensors.bin', v1=False, target=4))
+        job = await self.install(name='engine_sensors')
+        self.assertEqual(job['state'], 'done', job)
+        self.assertEqual((self.folder / 'sensors.bin').read_bytes(), image)
+        self.assertIn('oil and fuel pressure status and knock status back', job['message'])
+        self.assertEqual(self.manager.modules['watermeth'].job['state'], 'idle')
+
+    async def test_sensor_image_cannot_be_installed_as_combined_water_meth(self):
+        self.publish(self.image + b'ENGINE-SENSORS-DEVKITC1-IMAGE-1', NEW, 'watermeth')
+        self.assertIn('board mark is wrong', self.manager.start('watermeth'))
+        self.publish(self.image, NEW, 'engine_sensors')
+        self.assertIn('board mark is wrong', self.manager.start('engine_sensors'))
+        self.assertEqual(self.module.sent, [])
+
+    async def test_default_pcb_requires_detection_or_explicit_choice(self):
+        self.publish(self.image + PCB_MARK, NEW, 'watermeth-pcb')
+        manager = Firmware(self.state, self.folder, sleep=self.sleep)
+        self.assertEqual(manager.modules['watermeth'].board, 'pcb')
+        self.assertIn('Board not identified', manager.start('watermeth'))
+        self.assertEqual(self.module.sent, [])
 
     async def test_lost_frames_and_lost_answers_only_cost_a_repeat(self):
         self.module.lose_frames = {7, 150, 151, 400}          # Data frames that never arrive
@@ -574,7 +688,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         async with TestClient(TestServer(create_app(self.state))) as client:
             shown = await (await client.get('/firmware')).json()
             self.assertEqual((shown['gateway']['installed'], shown['gateway']['available']), (OLD, NEW))
-            self.assertEqual(set(shown), {'gateway', 'taillights', 'watermeth'})
+            self.assertEqual(set(shown), {'gateway', 'taillights', 'watermeth', 'engine_sensors'})
             # No water/meth controller heard at all: not answering.
             meth = shown['watermeth']
             self.assertEqual((meth['installed'], meth['new'], meth['can_install']), (None, False, False))
@@ -599,7 +713,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.publish(pcb, NEWER, 'watermeth-pcb')
         meth = self.manager.modules['watermeth']
         shown = self.manager.snapshot()['watermeth']
-        self.assertEqual((shown['board'], shown['available'], [b['key'] for b in shown['boards']]), ('prototype', NEW, ['prototype', 'pcb']))
+        self.assertEqual((shown['board'], shown['available'], [b['key'] for b in shown['boards']]), ('prototype', NEW, ['pcb', 'prototype']))
         self.assertNotIn('board', self.manager.snapshot()['gateway'])                  # One board only: no setting.
         self.assertEqual(self.manager.choose('gateway', 'pcb'), 'Unknown module')
         self.assertEqual(self.manager.choose('watermeth', 'other'), 'Unknown board')
@@ -618,7 +732,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(kept.read_text()), {'watermeth': 'pcb'})
         self.assertEqual(Firmware(self.state, self.folder, sleep=self.sleep, boards=kept).modules['watermeth'].board, 'pcb')
         kept.write_text('not json')
-        self.assertEqual(Firmware(self.state, self.folder, sleep=self.sleep, boards=kept).modules['watermeth'].board, 'prototype')
+        self.assertEqual(Firmware(self.state, self.folder, sleep=self.sleep, boards=kept).modules['watermeth'].board, 'pcb')
 
     async def test_a_refused_prototype_image_offers_the_pcb_image(self):
         prototype, pcb = random.Random(23).randbytes(448 * 2 + 9), random.Random(24).randbytes(448 * 2 + 50) + PCB_MARK
@@ -630,7 +744,7 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
         await meth.query()
         job = await self.install(name='watermeth')
         self.assertEqual(job['state'], 'failed')
-        self.assertIn('refused the prototype (devkitc-1) image', job['message'])
+        self.assertIn('refused the combined prototype (devkitc-1) image', job['message'])
         self.assertIn('probably the PCB (rev D): switch to its image', job['message'])
         shown = self.manager.snapshot()['watermeth']
         self.assertEqual((shown['board'], shown['suggest_board'], shown['suggest_label']), ('prototype', 'pcb', 'PCB (rev D)'))
@@ -692,6 +806,134 @@ class FirmwareUpdateTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('board mark is wrong', self.manager.start('watermeth'))
         self.assertFalse((self.folder / 'meth.bin').exists())
         self.assertIsNone(self.manager.snapshot()['watermeth']['available'])
+
+
+    # ---- The PCB beside the engine sensor module, and beside a prototype that was not reflashed ----
+    def hear_pcb(self):
+        self.state.ingest(0x300, bytes([0, 0, 100, 0, 0, 40, 40, 2]))
+        self.state.ingest(0x307, bytes(8))                              # Its "no knock here" report
+        self.state.ingest(0x311, bytes.fromhex('09BE008200FF4000'))     # As captured in the car, 2026-12-18
+
+    def hear_sensors(self, knock):
+        self.state.ingest(0x313, bytes.fromhex('01C2025803070000'))
+        self.state.ingest(0x314, bytes([0x13 if knock else 0, 20, 9, 30, 0, 0, 0, 0]))
+        if knock:                                                       # What a build with knock adds
+            for can_id, data in ((0x318, bytes(8)), (0x319, bytes(8)), (0x31A, bytes(8)), (0x31B, bytes([1] + [0] * 7))):
+                self.state.ingest(can_id, data)
+
+    async def test_the_engine_sensor_module_never_makes_the_dash_pick_the_prototype_image(self):
+        self.publish(random.Random(31).randbytes(900), NEW, 'watermeth')
+        pcb = random.Random(32).randbytes(900) + PCB_MARK
+        self.publish(pcb, NEW, 'watermeth-pcb')
+        meth = self.manager.modules['watermeth']
+        for knock in (False, True):
+            for pcb_heard in (False, True):                            # Also while the PCB is off or still starting
+                with self.subTest(knock=knock, pcb_heard=pcb_heard):
+                    self.state.samples.clear(); self.state.frames.clear()
+                    meth.board, meth.board_explicit = 'pcb', False
+                    for _ in range(40):
+                        self.now += .1
+                        self.hear_sensors(knock)
+                        if pcb_heard:
+                            self.hear_pcb()
+                        shown = self.manager.snapshot()['watermeth']
+                        self.assertEqual((shown['board'], shown['two_boards']), ('pcb', False))
+                        self.assertEqual((shown['board_detected'], shown['board_known']), ('pcb', True) if pcb_heard else (None, False))
+        self.use(Module(self, out=self.folder / 'meth.bin', target=3, v1=False))
+        job = await self.install(name='watermeth')
+        self.assertEqual(job['state'], 'done', job)
+        self.assertEqual((self.folder / 'meth.bin').read_bytes(), pcb)
+        self.assertIn('water/meth state and tuning status back', job['message'])   # Confirmed without any knock frame
+
+    async def test_two_boards_on_the_water_meth_target_are_noticed_and_nothing_is_sent(self):
+        self.publish(random.Random(33).randbytes(900) + PCB_MARK, NEW, 'watermeth-pcb')
+        meth = self.manager.modules['watermeth']
+        async def sender(identifier, data):
+            pass
+        self.state.controls.attach(sender)
+        def two_answers():
+            for build in ('392680fb', '73a10615'):
+                self.state.ingest(0x681, bytes([fwupdate.INFO, 3]) + bytes.fromhex(build) + bytes([4, 2]))
+        async def asked():
+            await meth.query()
+            two_answers()
+        async def both_boards_frames():
+            self.hear_pcb(); self.state.ingest(0x30B, bytes(8))
+        async def twice_the_state_frames():                            # A prototype without knock sends nothing of its own
+            for _ in range(200):
+                self.now += .03
+                self.hear_pcb()
+                self.manager.snapshot()
+        for sign in (asked, both_boards_frames, twice_the_state_frames):
+            with self.subTest(sign=sign.__name__):
+                self.state.samples.clear(); self.state.frames.clear()
+                self.now += 100
+                self.hear_pcb()
+                self.assertFalse(self.manager.snapshot()['watermeth']['two_boards'])
+                await sign()
+                shown = self.manager.snapshot()['watermeth']
+                self.assertEqual((shown['two_boards'], shown['can_install'], shown['note']), (True, False, fwupdate.TWO_BOARDS))
+                self.assertEqual(self.manager.start('watermeth'), fwupdate.TWO_BOARDS)
+                self.assertFalse(self.manager.snapshot()['gateway'].get('two_boards', False))
+        # One board again (the other reflashed or unplugged): free after a while.
+        self.state.frames.clear(); self.state.samples.clear()
+        for _ in range(60 * 20):
+            self.now += .05
+            self.hear_pcb()
+            self.manager.snapshot()
+        self.assertFalse(self.manager.snapshot()['watermeth']['two_boards'])
+
+    async def test_a_board_only_heard_is_not_taken_for_chosen_after_a_restart_of_the_dash(self):
+        self.publish(random.Random(34).randbytes(900) + PCB_MARK, NEW, 'watermeth-pcb')
+        kept = self.folder / 'firmware-boards.json'
+        manager = Firmware(self.state, self.folder, sleep=self.sleep, boards=kept)
+        manager.modules['watermeth'].board = 'prototype'
+        self.hear_pcb()
+        self.assertEqual(manager.snapshot()['watermeth']['board'], 'pcb')
+        self.now += 60                                                 # Another board now, and silent about itself
+        again = Firmware(self.state, self.folder, sleep=self.sleep, boards=kept)
+        self.assertEqual(again.snapshot()['watermeth']['board_known'], False)
+        self.assertIn('Board not identified', again.start('watermeth'))
+        self.assertIsNone(again.choose('watermeth', 'pcb'))
+        self.assertTrue(Firmware(self.state, self.folder, sleep=self.sleep, boards=kept).snapshot()['watermeth']['board_known'])
+
+    async def test_four_modules_on_one_bus_and_each_takes_only_its_own_image(self):
+        marks = {'gateway': b'[gateway] firmware update', 'taillights': b'', 'watermeth-pcb': PCB_MARK, 'engine_sensors': fwupdate.SENSORS_MARK + b'-1'}
+        files = {'gateway': 'gateway', 'taillights': 'taillights', 'watermeth': 'watermeth-pcb', 'engine_sensors': 'engine_sensors'}
+        images = {file: random.Random(40 + n).randbytes(9000 + n) + mark for n, (file, mark) in enumerate(marks.items())}
+        for file, image in images.items():
+            self.publish(image, NEW, file)
+        bus = {name: Module(self, out=self.folder / f'{name}.out', target=target, v1=False)
+               for name, target in (('gateway', 1), ('taillights', 2), ('watermeth', 3), ('engine_sensors', 4))}
+        self.addCleanup(lambda: [module.stop() for module in bus.values()])
+        async def sender(identifier, data):
+            for module in bus.values():          # Every frame reaches every module
+                await module.sender(identifier, data)
+        self.module.stop()
+        self.module = type('Bus', (), {'tick': lambda _: [module.tick() for module in bus.values()], 'stop': lambda _: None})()
+        self.state.controls.attach(sender)
+        self.manager.choose('watermeth', 'pcb')
+        for number, (name, file) in enumerate(files.items(), 1):
+            job = await self.install(name=name)
+            self.assertEqual(job['state'], 'done', job)
+            self.assertEqual((self.folder / f'{name}.out').read_bytes(), images[file])
+            self.assertEqual([module.restarts for module in bus.values()], [1] * number + [0] * (4 - number))
+        # And another module's file under the wrong name is never sent.
+        for name, file in files.items():
+            for other, image in images.items():
+                if other == file or not marks[other]:
+                    continue
+                self.publish(image, NEWER, file)
+                self.assertIn('board mark is wrong', self.manager.start(name), (name, other))
+        prototype = random.Random(50).randbytes(900) + b'BOOT: ESP32-S3 ' + fwupdate.PROTOTYPE_TEXT   # It has no mark of its own
+        for name in ('gateway', 'taillights', 'engine_sensors'):
+            self.publish(prototype, NEWER, name)
+            self.assertIn('board mark is wrong', self.manager.start(name), name)
+        self.publish(images['gateway'], NEWER, 'gateway')
+        manifest = json.loads((self.folder / 'gateway.json').read_text())
+        (self.folder / 'gateway.json').write_text(json.dumps({**manifest, 'target': 4}))
+        self.assertIn('board mark is wrong', self.manager.start('gateway'))
+
 
 if __name__ == '__main__':
     unittest.main()

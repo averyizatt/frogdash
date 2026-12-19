@@ -415,6 +415,18 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 #shift-lights[data-shift="true"] i { background:var(--warn); }
 /* Water/meth: live injection card and the tuning grid (meth-tune.js). */
 .meth-live { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0 0 10px; font-size:14px; }
+/* With the water/meth PCB on the bus: all four cards in view on the wide screen, its bench test too. */
+@media (min-aspect-ratio:11/5) {
+  #panel-meth[data-board="yes"] .settings-grid { grid-template-columns:1.1fr .85fr 1.2fr 1fr; gap:12px; align-items:start; }
+  #panel-meth[data-board="yes"] .setting-card { padding:14px 16px; min-width:0; }
+  #panel-meth[data-board="yes"] .meth-live { gap:5px 12px; }
+  #panel-meth[data-board="yes"] .settings-grid .control-row { gap:8px; margin:8px 0 10px; }
+  #panel-meth[data-board="yes"] .settings-grid button { padding:10px 14px; }
+  #panel-meth[data-board="yes"] .control-note { margin:6px 0; line-height:1.4; }
+  #panel-meth[data-board="yes"] > .control-row { margin:8px 0 10px; }
+  #panel-meth[data-board="yes"] .settings-grid { margin-top:0; }
+  #panel-meth[data-board="yes"] .setting-card h3,#panel-meth[data-board="yes"] .setting-card h4 { margin-bottom:8px; }
+}
 .meth-live dt { color:var(--muted); }
 .meth-live dd { margin:0; font-weight:700; }
 #meth-live-hold[data-state="on"] { color:var(--accent); }

@@ -8,7 +8,7 @@
   "camera": {"enabled": false, "rotate": 0},
   "dashcam": {"enabled": false},
   "power": "none",
-  "modules": {"gateway": false, "taillights": false, "watermeth": false},
+  "modules": {"gateway": false, "taillights": false, "watermeth": false, "engine_sensors": false},
   "features": {"map": true, "race": true},
   "signals": {
     "turn_left": {"source": "none", "pin": 0, "active_low": true, "can_id": 0, "bit": 0},

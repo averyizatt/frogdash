@@ -178,6 +178,9 @@ class Controls:
             self.pending['future'].set_result(('unknown', 'CAN disconnected; command outcome unknown'))
 
     def live(self, name, source, timeout=.5):
+        if name.startswith('knock.') and 0x314 in self.state.frames:
+            from .protocol import SENSOR_KNOCK_IDS
+            source = next((new for new, old in SENSOR_KNOCK_IDS.items() if old == source), source)
         sample = self.state.samples.get((name, source))
         if not sample or sample['quality'] != 'live' or self.state.clock() - sample['seen'] > timeout:
             return None
@@ -267,6 +270,13 @@ class Controls:
     def observe(self, can_id, data):
         pending = self.pending
         if not pending or pending['future'].done(): return
+        # Match the acknowledgement from the board that received this command, even
+        # when the PCB and the original combined prototype are also on the bus.
+        if pending.get('identifier') == 0x316:
+            if can_id in (0x301, 0x30A): return
+            can_id = {0x316: 0x301, 0x317: 0x30A}.get(can_id, can_id)
+        elif can_id in (0x316, 0x317):
+            return
         if can_id == 0x301:
             pending['future'].set_result(('unknown', 'Another controller sent a command; outcome cannot be attributed'))
         elif can_id == 0x103 and len(data) == 8 and data[0] == 1 and pending['action'].startswith('lighting.') and data[1] == pending['code']:
@@ -313,6 +323,8 @@ class Controls:
         if action not in COMMANDS: raise ValueError('Unknown control action')
         if action == 'meth.test' and owner is None: raise ValueError('Pump test requires a connected control session')
         identifier, code, low, high, ack = COMMANDS[action]
+        if action.startswith('knock.') and 0x314 in self.state.frames:
+            identifier = 0x316
         if action == 'lighting.text':
             pass  # Validated below; sent as 6-character chunks.
         elif low is None:
@@ -358,7 +370,7 @@ class Controls:
         future = asyncio.get_running_loop().create_future()
         # The bench test acknowledges the pump % it runs at: full for a prime.
         expected = (100 if value & 2 else value >> 8) if action == 'meth.bench' else value or 0
-        pending = {'future': future, 'code': code, 'value': expected, 'action': action}
+        pending = {'future': future, 'code': code, 'value': expected, 'action': action, 'identifier': identifier}
         self.pending = pending
         self.last_send = now
         if action == 'meth.test':
@@ -380,7 +392,7 @@ class Controls:
                     status, message = await asyncio.wait_for(future, 1.5)
                 except TimeoutError:
                     status, message = 'unknown', 'No controller acknowledgement; check live telemetry'
-                if identifier == 0x301 and action not in METH_TUNE:
+                if identifier in (0x301, 0x316) and action not in METH_TUNE:
                     # Late 0x30A replies are only matched by command byte. Taillight and
                     # water/meth tuning acknowledgements name their setting on their own
                     # ID, so settings can change quickly (for example while dragging a slider).

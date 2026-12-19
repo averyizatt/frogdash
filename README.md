@@ -182,6 +182,7 @@ turbo four. This is what is in it, all working today (Frogdash 1.1):
 | Sensor gateway | ESP32-S3 DevKitC-1 ([DIYComfortControlModule](https://github.com/averyizatt/DIYComfortControlModule)): reads the fuel sender (through a divider) and the vehicle speed sensor (8000 pulses per mile), sends them on `0x500`; interior lights |
 | Taillights | ESP32 LED taillight controller ([CustomTaillights](https://github.com/averyizatt/CustomTaillights)): wired to the car's brake, turn, running and reverse lamp wires, it drives the LEDs and tells the dash on `0x100` |
 | Water/meth | ESP32-S3 DevKitC-1 with an MCP2515 module and a MOSFET pump driver ([DIYWaterMethInjection](https://github.com/averyizatt/DIYWaterMethInjection)): progressive injection by boost, a measured 160 ml/min nozzle. Or the rev D PCB (XIAO ESP32-S3): set **Board: PCB** on its firmware row |
+| Engine sensors | The former water/meth prototype board, beside the PCB: oil pressure, fuel pressure and knock on messages of its own ([module split](docs/module-split.md)) |
 | Wheel | The cruise-control buttons on the wheel, read by the gateway as a resistor ladder, drive the menus |
 
 So in this car the turn signals and brake reach the dash because the taillight board is
@@ -429,8 +430,8 @@ analog sensors are in, proven so far in simulation. Next: each of these in a rea
 the [roadmap](docs/roadmap.md) for setting it all up without code. See the
 [changelog](CHANGELOG.md).
 
-**One version for the whole system:** the dash and the three modules'
-firmware (gateway, taillights, water/meth) share one number, in the `VERSION` file of each
+**One version for the whole system:** the dash and the four modules'
+firmware (gateway, taillights, water/meth, engine sensors) share one number, in the `VERSION` file of each
 repository, and each release is tagged `vX.Y` in all four together. 1.0 is what was in the
 car and checked there on 13 November 2026; 1.1 adds the faster firmware updates over CAN
 and the check after each one. A build after a release shows a `+` (`1.1+`). The dash shows

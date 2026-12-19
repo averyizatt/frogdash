@@ -282,7 +282,8 @@ class SetupScriptTests(unittest.TestCase):
                                                          '--interface can0 --log-dir /var/lib/frogdash/logs --no-engine-runtime'))
         for name in ('GPS service', 'Clock from GPS'):
             self.assertEqual(steps[name], ('skipped', 'No GPS in this car (system profile)'), name)
-        for name in ('Gateway firmware file', 'Taillight firmware file', 'Water/meth firmware file', 'Water/meth PCB firmware file'):
+        for name in ('Gateway firmware file', 'Taillight firmware file', 'Water/meth firmware file', 'Water/meth PCB firmware file',
+                     'Engine sensors firmware file'):
             self.assertEqual(steps[name], ('skipped', 'Not in this car (system profile)'), name)
         self.assertEqual(steps['Screen and start-up'][0], 'skipped')
         self.assertNotIn('frogdash_screen.py', self.log('python.log'))
@@ -380,7 +381,7 @@ class SetupScriptTests(unittest.TestCase):
         self.assertIn('DIYWaterMethInjection/releases/download/watermeth-latest', (ROOT / 'tools/frogdash_setup.sh').read_text(encoding='utf-8'))
         # The PCB's image too, from its own release and under its own name there, kept beside it.
         self.assertEqual(steps['Water/meth PCB firmware file'], ('waiting', 'No firmware has been published yet'))
-        pcb = b'water/meth PCB image'
+        pcb = b'water/meth PCB image WMPCB-REVD-FROGDASH-IMAGE'
         (self.fake / 'dl-WaterMethPCBFrogDash.bin').write_bytes(pcb)
         (self.fake / 'dl-WaterMethPCBFrogDash.json').write_text(json.dumps(
             {'build': '5e6f7081', 'size': len(pcb), 'sha256': hashlib.sha256(pcb).hexdigest()}))
@@ -388,6 +389,15 @@ class SetupScriptTests(unittest.TestCase):
         self.assertEqual(load_image(folder, 'watermeth-pcb')[1], pcb)
         self.assertEqual(load_image(folder, 'watermeth')[1], b'water/meth image')       # The prototype's untouched.
         self.assertIn('DIYWaterMethInjection/releases/download/watermeth-pcb-latest', (ROOT / 'tools/frogdash_setup.sh').read_text(encoding='utf-8'))
+        # The engine sensor module's, from its own release; its manifest names target 4.
+        self.assertEqual(steps['Engine sensors firmware file'], ('waiting', 'No firmware has been published yet'))
+        sensors = b'sensor image ENGINE-SENSORS-DEVKITC1-IMAGE-1'
+        (self.fake / 'dl-engine-sensors-firmware.bin').write_bytes(sensors)
+        (self.fake / 'dl-engine-sensors-firmware.json').write_text(json.dumps(
+            {'build': '5e6f7081', 'target': 4, 'size': len(sensors), 'sha256': hashlib.sha256(sensors).hexdigest()}))
+        self.assertEqual(self.run_setup('online')[2]['Engine sensors firmware file'][0], 'done')
+        self.assertEqual(load_image(folder, 'engine_sensors')[1], sensors)
+        self.assertIn('DIYWaterMethInjection/releases/download/engine-sensors-latest', (ROOT / 'tools/frogdash_setup.sh').read_text(encoding='utf-8'))
         steps['Gateway firmware file'] = ('done', 'Downloaded build 1a2b3c4d: install it under Dash management, Software and power')
         self.assertIn('Downloaded build 1a2b3c4d', steps['Gateway firmware file'][1])
         manifest, image = load_image(folder, 'gateway')        # Exactly what the dash's installer accepts.

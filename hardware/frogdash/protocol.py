@@ -28,6 +28,13 @@ TIMEOUTS = {0x100: .5, 0x103: 1.5, 0x200: 1.5, 0x202: .5, 0x203: 2, 0x204: 2, 0x
             0x500: .5, 0x501: .5, 0x503: .5,
             0x300: .5, 0x303: 1.5, 0x304: 3, 0x307: .5,
             0x309: .5, 0x30B: 1, 0x30C: 5, 0x30D: 5, 0x30E: 2, 0x30F: 1.5, 0x311: 1.5, 0x312: 3, 0x313: 1}
+# Engine sensor prototype: the existing knock payloads on independent IDs. The water/meth
+# PCB may still send its legacy "knock disabled" frame; it must not replace these readings.
+SENSOR_KNOCK_IDS = {0x314: 0x307, 0x315: 0x308, 0x317: 0x30A,
+                    0x318: 0x30B, 0x319: 0x30C, 0x31A: 0x30D, 0x31B: 0x30E}
+for _new, _old in SENSOR_KNOCK_IDS.items():
+    LENGTHS[_new] = LENGTHS[_old]
+    TIMEOUTS[_new] = TIMEOUTS.get(_old, .5)
 # MicroSquirt broadcast groups can run at a few Hz; allow 1 s before calling them stale.
 # Another ECU's profile says its own (timeout() below).
 ECU_TIMEOUT = 1.0
@@ -55,6 +62,7 @@ METH_BOARD_CODES = {
 # The board's own checks have alerts of their own (WMI-04); the tank has WMI-02.
 METH_CHECK_CODES = ('P26', 'P27', 'P28', 'P29')
 EVENT_IDS = {0x102, 0x302, 0x308, 0x305, 0x306, 0x30A}
+EVENT_IDS.update({0x315, 0x317})
 ANALOG_BITS = {"engine.oil_pressure_psi": 0, "engine.fuel_pressure_psi": 1,
                "meth.pressure_psi": 2, "engine.boost_ref_psi": 3,
                "engine.iat_c": 4, "engine.bay_c": 5,
@@ -67,7 +75,8 @@ ANALOG_BITS = {"engine.oil_pressure_psi": 0, "engine.fuel_pressure_psi": 1,
 # broadcasting at its default 0x200 is fine in a car without the comfort module.
 MODULE_RANGES = {'taillights': ((0x100, 0x10F),),
                  'gateway': ((0x200, 0x20F), (0x500, 0x50F)),
-                 'watermeth': ((0x300, 0x31F),)}
+                 'watermeth': ((0x300, 0x312),),
+                 'engine_sensors': ((0x313, 0x31F),)}
 DASH_SENDS = {0x680, 0x681}           # Module firmware updates and restarts
 GPS_ID = 0x203                        # The dash's GPS on CAN (gps.transmit_on_can)
 
@@ -117,15 +126,18 @@ def timeout(can_id):
 
 # The Frogdash modules this car has (the system profile's `modules`): checks, alerts, the
 # firmware page and the module strip leave out the others. All of them until _start reads it.
-MODULES_PRESENT = {'gateway': True, 'taillights': True, 'watermeth': True}
+MODULES_PRESENT = {'gateway': True, 'taillights': True, 'watermeth': True, 'engine_sensors': True}
 # The dash's own names for each module's parts (snapshot['modules'], GAP_WATCH, cancheck).
 MODULE_OF = {'taillights': 'taillights', 'comfort': 'gateway', 'watermeth': 'watermeth', 'knock': 'watermeth',
              'Taillights': 'taillights', 'Comfort gateway': 'gateway', 'Water/meth': 'watermeth',
-             'sensor gateway': 'gateway', 'water/meth': 'watermeth'}
+             'sensor gateway': 'gateway', 'water/meth': 'watermeth',
+             'Engine sensors': 'engine_sensors', 'engine sensors': 'engine_sensors'}
 
 
 def has_module(name):
     """Does this car have the module a name belongs to? Names that are not a module: yes."""
+    if name == 'knock':
+        return MODULES_PRESENT['watermeth'] or MODULES_PRESENT['engine_sensors']
     return MODULES_PRESENT.get(MODULE_OF.get(name, name), True)
 
 
@@ -168,6 +180,7 @@ def decode(can_id, data, extended=False):
         # The engine computer, read with its profile (ecu/profiles/), before any module's
         # decoder. Each ECU source stays separate: an unrelated frame cannot refresh a gauge.
         return {key: Signal(value) for key, value in ECU.decode(can_id, d).items()}
+    can_id = SENSOR_KNOCK_IDS.get(can_id, can_id)
     out = {}
 
     def put(key, value, quality="live"):

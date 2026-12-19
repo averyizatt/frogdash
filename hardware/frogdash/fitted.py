@@ -33,10 +33,12 @@ class FittedSensors:
             except (OSError, ValueError, AttributeError):
                 pass   # None yet, or unreadable: learnt again from the next drive
 
-    def observe(self, flags, now):
+    def observe(self, flags, now, mask=0xFFFF):
         """The module's fault bits (sensors.fault_flags), each time they arrive."""
         added = False
         for name, bit in ANALOG_BITS.items():
+            if not mask & (1 << bit):
+                continue
             if flags >> bit & 1:
                 self.ok_since.pop(name, None)
                 continue

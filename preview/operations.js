@@ -6,7 +6,7 @@
   let latest = {}, online = false, busy = false, pending = null, backlight = {};
   const simulated = {version: '1.1 preview', os: 'Simulated Raspberry Pi', maintenance: [], checks: {}, capabilities: []};
   const demo = () => latest.mode === 'demo';
-  const MODULE_NAMES = {taillights: 'Taillights', comfort: 'Sensor gateway', watermeth: 'Water / meth', knock: 'Knock sensing'};
+  const MODULE_NAMES = {taillights: 'Taillights', comfort: 'Sensor gateway', watermeth: 'Water / meth', engine_sensors: 'Engine sensors', knock: 'Knock sensing'};
   const status = () => demo() ? simulated : latest.operations || {};
   const parked = () => online && (demo() ? latest.values?.['vehicle.speed_kph']?.quality === 'live' && latest.values['vehicle.speed_kph'].value < 1 : status().parked === true);
   const canConfigure = () => online;
@@ -155,11 +155,13 @@
     if (job.state === 'running') return ['busy', restart ? 'Restarting…' : `Installing ${Math.round(job.progress * 100)}%`, job.message, restart ? undefined : job.progress];
     if (job.state === 'failed') return ['bad', restart ? 'Restart failed' : 'Failed', job.message];
     if (job.state === 'done') return ['good', restart ? 'Restarted' : 'Updated', job.message];
+    if (m.two_boards) return ['bad', 'Two boards', m.note];
     if (m.installed == null) return ['warn', 'Not answering', m.note];
     // A version beside a build when the Pi's file names it (the system version, VERSION).
     const named = (version, build) => version ? `${version} (build ${build})` : build;
     if (m.on_trial) return ['warn', 'On trial', `Build ${m.installed} is confirming itself`];
     if (m.new) return ['new', 'New build ready', `Running ${m.installed} · ${named(m.available_version, m.available)} is on the Pi`];
+    if (m.available == null) return ['warn', 'No new file', `Running ${m.installed}. ${m.note}`];   // None downloaded, or it was refused
     return ['good', 'Up to date', m.installed_version ? `Version ${named(m.installed_version, m.installed)}` : `Build ${m.installed}`];
   }
   function moduleRow(m) {
@@ -209,7 +211,9 @@
       board.disabled = running;
       board.dataset.offer = m.suggest_board ? 'yes' : '';
       // Heard on the bus: the PCB's status (0x311) or the prototype's knock frame set the board by themselves.
+      // Neither heard nor chosen yet: the first press says it is the one shown (chooseBoard).
       if (m.boards) board.textContent = m.suggest_board ? `Use ${m.suggest_label} image`
+        : m.installed != null && !m.board_known && !m.two_boards ? `Is it the ${m.board_label}? Press for yes`
         : `Board: ${m.board_label}${m.board_detected === m.board ? ' (heard)' : ''}`;
     }
   }
@@ -218,7 +222,8 @@
   async function chooseBoard(name) {
     const m = (latest.firmware || {})[name];
     if (!m || !m.boards) return;
-    const keys = m.boards.map(b => b.key), board = m.suggest_board || keys[(keys.indexOf(m.board) + 1) % keys.length];
+    const keys = m.boards.map(b => b.key), unsure = m.installed != null && !m.board_known && !m.two_boards;
+    const board = m.suggest_board || (unsure ? m.board : keys[(keys.indexOf(m.board) + 1) % keys.length]);
     try {
       const response = await fetch('/firmware', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({module: name, action: 'board', board})});
       if (!response.ok) firmwareHold[name] = {text: (await response.text()).slice(0, 200), until: performance.now() + 6000};

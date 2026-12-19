@@ -5,6 +5,7 @@
 #include "can_contract/can_protocol.h"
 #include "can_contract/gateway_protocol.h"
 #include "can_contract/firmware_update.h"
+#include "can_contract/engine_sensors.h"
 using namespace can_protocol;
 void emit(const char* name, const CanFrame& f) {
   std::cout << name << " " << std::hex << f.id << " ";
@@ -12,6 +13,15 @@ void emit(const char* name, const CanFrame& f) {
   std::cout << "\n";
 }
 int main() {
+  static_assert(firmware::TARGET_ENGINE_SENSORS == 4, "Engine sensor firmware target changed");
+  assert(engine_sensors::outputId(0x300) == 0 && engine_sensors::outputId(0x303) == 0);
+  assert(engine_sensors::outputId(0x30F) == 0 && engine_sensors::outputId(0x310) == 0);
+  assert(engine_sensors::outputId(0x313) == 0x313 && engine_sensors::outputId(0x681) == 0x681);
+  assert(engine_sensors::knockCommand(0x40) && engine_sensors::knockCommand(0x4D));
+  assert(!engine_sensors::knockCommand(0x01) && !engine_sensors::knockCommand(0x02));
+  for (uint16_t id : {0x307, 0x308, 0x30A, 0x30B, 0x30C, 0x30D, 0x30E}) {
+    assert(engine_sensors::outputId(id) >= 0x314 && engine_sensors::outputId(id) <= 0x31B);
+  }
   static_assert(CAN_BITRATE == 500000 && CAN_PROTOCOL_SCHEMA_VERSION == 2, "Existing bus/schema changed");
   TaillightState lights{};
   lights.left_state=5; lights.right_state=1; lights.driver_input_flags=5; lights.passenger_input_flags=2;

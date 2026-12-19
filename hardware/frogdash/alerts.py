@@ -295,9 +295,11 @@ def module_quiet(snapshot, name):
         return None
     if name not in modules:
         return None   # A module this car does not have (system profile): never "not responding"
-    others = [other for other in ('taillights', 'comfort', 'watermeth') if other != name and other in modules]
+    others = [other for other in ('taillights', 'comfort', 'watermeth', 'engine_sensors') if other != name and other in modules]
     if not any(modules.get(other) == 'live' for other in others):
         return None   # Nothing heard at all: the bus, not this module.
+    if name == 'engine_sensors' and modules[name] == 'unavailable' and live(snapshot, 'engine.oil_pressure_psi') is not None:
+        return None   # Never heard, and the combined water/meth prototype reads the oil pressure itself
     if name in (snapshot.get('updating') or ()):
         return None   # Being updated or restarted from the dash: quiet on purpose
     return modules.get(name) != 'live'

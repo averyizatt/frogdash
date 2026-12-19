@@ -1000,6 +1000,7 @@ window.frogdashSystemDemo = {
     "wifi_country": "US"
    },
    "modules": {
+    "engine_sensors": true,
     "gateway": true,
     "taillights": true,
     "watermeth": true
@@ -1195,6 +1196,7 @@ window.frogdashSystemDemo = {
     "wifi_country": ""
    },
    "modules": {
+    "engine_sensors": false,
     "gateway": false,
     "taillights": false,
     "watermeth": false
@@ -1391,6 +1393,7 @@ window.frogdashSystemDemo = {
    "wifi_country": "US"
   },
   "modules": {
+   "engine_sensors": true,
    "gateway": true,
    "taillights": true,
    "watermeth": true

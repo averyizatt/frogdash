@@ -19,7 +19,8 @@ EXPECTED = [
     ('Water/meth', 0x307, 'Knock monitor', False),
     ('Water/meth', 0x30F, 'Pulse tuning status and intake air temperatures', False),
     ('Water/meth', 0x311, 'PCB readings and checks: line pressure, pump current, supply, valve (PCB firmware)', False),
-    ('Water/meth', 0x313, 'Engine pressure node: oil and fuel (the prototype board, if kept for them)', False),
+    ('Engine sensors', 0x313, 'Oil and fuel pressure', False),
+    ('Engine sensors', 0x314, 'Knock monitor status', False),
 ]
 
 

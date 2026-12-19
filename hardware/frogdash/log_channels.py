@@ -137,7 +137,7 @@ def channels():
     definitions = dict(LENGTHS)
     definitions.update(protocol.ECU.ids())   # The ECU profile's frames (ecu/profiles/)
     for can_id, length in definitions.items():
-        frame = bytes(length) if can_id != 0x30A else bytes([0, 0, 0, 2])
+        frame = bytes(length) if can_id not in (0x30A, 0x317) else bytes([0, 0, 0, 2])
         if can_id == 0x205:
             frame = bytes([0, 0, 1])
         elif can_id == 0x501:
@@ -145,7 +145,7 @@ def channels():
         elif can_id == 0x103:
             keys.update(decode(can_id, bytes([1, 0, 0, 0, 0, 0, 0, 2])))  # Acknowledgement.
             frame = bytes([5, 0, 0, 0, 0, 0, 0, 0])  # Status.
-        elif can_id == 0x30E:
+        elif can_id in (0x30E, 0x31B):
             # Knock detail: amplifier, frequency and engine reports, then how the pass sounded.
             for kind in (1, 2, 3):
                 keys.update(decode(can_id, bytes([kind, 0, 0, 0, 0, 0, 0, 0])))

@@ -290,7 +290,7 @@
         for (const action of KNOCK_SETTINGS) reasons[action] = 'Simulated controller offline';
       }
       this.emit({type: 'state', mode: 'demo', values, events: [], knock_detail: knockDetail,
-        modules: Object.fromEntries(['taillights', 'comfort', 'watermeth', 'knock'].map(name => [name, scenario === 'offline' ? 'stale' : 'live'])),
+        modules: Object.fromEntries(['taillights', 'comfort', 'watermeth', 'engine_sensors', 'knock'].map(name => [name, scenario === 'offline' ? 'stale' : 'live'])),
         transport: {connected: scenario !== 'offline', status: 'Design preview — simulated data', received: tick, malformed: 0},
         meth_tune: {supported: scenario !== 'offline', complete: true, revision: mtRevision, unsaved: JSON.stringify(mtLive) !== JSON.stringify(mtSaved),
           rpm_ok: current['engine.rpm'] >= mtLive.min_rpm, pre_valid: true, post_valid: true, pump_on: onMs > 0 && (pwm || (tick * 100) % period < onMs),

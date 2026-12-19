@@ -8,6 +8,9 @@ wire that already connects them. No USB cable, and no Wi-Fi in the modules.
 | Sensor gateway | Yes | About a minute | Speed, fuel level, wheel buttons and interior lights pause |
 | Taillight controller | Yes | A few minutes (its firmware is three times the size) | Lamps dark. Lights off and foot off the brake: any light input stops the update at once |
 | Water/meth controller, ESP32 board | Yes | About a minute | Injection off. Engine off: it will not start, and stops, if the pump is on or boost comes up |
+| Engine sensor prototype | Yes, after its first USB role-change flash | About a minute | Oil/fuel pressure and knock readings pause; install with the engine off |
+
+For the PCB plus the reused oil/fuel/knock prototype, see [the module split](module-split.md).
 
 ## Using it
 
@@ -19,7 +22,8 @@ wire that already connects them. No USB cable, and no Wi-Fi in the modules.
 3. The status line shows progress. The module then restarts. The dash waits until it
    answers as the new build **and its own regular messages are back on the bus and stay
    fresh for 3 seconds** (the gateway's speed and RPM, the taillights' light state, the
-   water/meth controller's state, knock state and tuning status), and only then confirms
+   water/meth controller's state and tuning status, the engine sensor module's pressure
+   and knock status), and only then confirms
    the build. If they do not come back within 20 seconds, the dash does not confirm it and
    the module goes back to the firmware it had, by itself. The event log and the status
    line say which messages came back, or which did not.
@@ -34,12 +38,13 @@ not answering.
 ## Where the firmware comes from
 
 Each module's repository builds its firmware on GitHub on every change and publishes it
-as a release (`gateway-latest`, `taillights-latest`, `watermeth-latest`) with a manifest
+as a release (`gateway-latest`, `taillights-latest`, `watermeth-latest`,
+`watermeth-pcb-latest`, `engine-sensors-latest`) with a manifest
 holding the build number, size, SHA-256 and the system version (`VERSION`: "1.1" for a
 build on the release tag `v1.1`, "1.1+" for one after it), which the dash shows beside the
 build. The Pi setup (`tools/frogdash_setup.sh`,
-steps *Gateway firmware file*, *Taillight firmware file* and *Water/meth firmware
-file*) downloads them and only keeps a file that matches its SHA-256. The build number is the first eight hex digits of the commit; a
+steps *Gateway firmware file*, *Taillight firmware file*, *Water/meth firmware
+file*, *Water/meth PCB firmware file* and *Engine sensors firmware file*) downloads them and only keeps a file that matches its SHA-256. The build number is the first eight hex digits of the commit; a
 build flashed from the editor reports `00000000`, so the published build is offered
 over it.
 
@@ -53,6 +58,8 @@ over it.
 | A block that will not unpack | Version 2 compresses each block on its own: a block whose bytes arrived as sent but do not unpack to exactly its 8 KB of image calls the transfer off, and the old firmware keeps running |
 | A bad image | Before restarting, the module checks the CRC-32 of everything received and the image's own checksum. A wrong or incomplete image is discarded and the old firmware keeps running |
 | A firmware that does not work | The new firmware starts on trial. If the dash has not confirmed it within 90 seconds, or it hangs or crashes, the module restarts into the firmware it had before. The dash only confirms once the module's own messages are back and steady, so a build that starts but does not do its job is not kept either. The dash reports that it went back |
+| A lost last answer | The dash asks the module what it runs: END goes again if the transfer is still open, and a new build that started is checked and confirmed as usual. Send errors while the module restarts are waited out |
+| Two water/meth boards on the bus | Both would take the same image: the row reads *Two boards* and nothing is sent ([module split](module-split.md)) |
 | An interrupted transfer | The running firmware is never overwritten: the image goes into a spare slot. A transfer the dash abandons is dropped after 5 seconds |
 
 ## How fast, and protocol version 2
@@ -88,8 +95,8 @@ simply ignore them.
 | 0x680 | dash → module | 8 | Commands (query, begin, block end, end, abort, confirm, restart) naming a target module, and the image data: seven bytes a frame in version 1, six (and two naming the frame) in version 2 |
 | 0x681 | module → dash | 8 | Build and state, and an acknowledgement of every command |
 
-Target 1 is the sensor gateway, target 2 the taillight controller, target 3 the ESP32
-water/meth controller.
+Target 1 is the sensor gateway, target 2 the taillight controller, target 3 the
+water/meth controller, and target 4 the engine sensor module.
 
 The ESP32 board is the water/meth controller in the car since November 2026. It refuses
 an update, and drops one that is running, when the pump is on or boost is near: install
@@ -117,21 +124,25 @@ ESP32-S3). Each has its own image, built from the same commit:
 
 **Update now** downloads both (steps *Water/meth firmware file* and *Water/meth PCB
 firmware file*). The water/meth row has a **Board** button: a press switches between
-*Prototype (DevKitC-1)* and *PCB (rev D)*. Nothing is sent to the controller; its next
+*Combined prototype (DevKitC-1)* and *PCB (rev D)*. Nothing is sent to the controller; its next
 **Install** sends that board's image. The choice is kept in `firmware-boards.json` in the
-dash's data folder; without it the dash sends the prototype's image, as before.
+dash's data folder; without it the PCB is selected. While the board has been neither heard
+nor chosen, the button asks *Is it the PCB (rev D)? Press for yes*, and the PCB image is not
+sent before that.
 
 **The board sets itself when the dash hears it.** PCB firmware from December 2026 sends its
 status on `0x311` (contract extension 11), and only the prototype's firmware sends the knock
 frame (`0x30B`). Hearing either, the dash sets the board to match, and the button reads
 *Board: PCB (rev D) (heard)*. The button is for a controller that sends neither, such as a
-PCB still on older firmware. A prototype board kept as the engine pressure node (oil and fuel
-only, `0x313`) sends neither and answers no firmware command: it is flashed by USB, and the
-PCB is the one the water/meth row updates.
+PCB still on older firmware. The `EngineSensorsPrototype` build sends pressure on
+`0x313` and knock on independent IDs starting at `0x314`, and answers target 4 on its
+own row. It needs one USB flash to change roles. The earlier pressure-only experiment
+(`WaterMethPrototypeV2-PressureNode`) still sends only `0x313` and has no CAN updater.
 
 **Each file's board mark is checked before anything is sent.** The PCB file must carry
 `WMPCB-REVD-FROGDASH-IMAGE` and not the stand-alone build's mark; the prototype's file must
-carry no PCB mark. A file that fails is not offered (*its board mark is wrong*): press
+carry no PCB mark. Every other file is checked the same way: one that carries another
+module's mark or text, or whose manifest names another target, is refused. A file that fails is not offered (*its board mark is wrong*): press
 **Update now** to download it again.
 
 - **The PCB refuses the prototype's image:** it takes only an image carrying its board mark,
@@ -172,8 +183,9 @@ them) can join without a new message:
 ## Tests
 
 `tests/test_fwupdate.py` runs the dash's sender against the modules' real receiver code,
-compiled for the computer from the shared header: complete transfers to all three
-targets, lost frames and lost answers, a module that goes back to its old firmware, one
+compiled for the computer from the shared header: complete transfers to all four
+targets on one bus, each taking only its own image, lost frames and lost answers (the last
+one too), a bus that takes no frames during the restart, two boards on one target, a module that goes back to its old firmware, one
 that never comes back, one that refuses or stops because it is needed, a controller
 that does not answer firmware commands despite sending state reports, and the car moving off mid-transfer;
 and for version 2: compressed and plain transfers, only the missing frames sent again, the
@@ -182,5 +194,5 @@ do not come back (not confirmed) or come back late (waited for). The modules' ow
 (`test/test_firmware_update` in DIYComfortControlModule) cover the receiver's version 2
 on its own.
 `tests/test_can_contract.py` checks every frame the dash builds against the modules'
-own builders. All three firmwares are compiled by their GitHub workflows. None of this has run on the car: the first real transfer is the test of
+own builders. All the firmwares are compiled by their GitHub workflows. None of this has run on the car: the first real transfer is the test of
 the wiring and timing.

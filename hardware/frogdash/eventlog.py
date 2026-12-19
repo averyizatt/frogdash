@@ -26,7 +26,7 @@ METH_BITS = {0: 'tank level low', 1: 'no manifold pressure', 2: 'overboost assis
              4: 'invalid setting', 5: 'dash commands timed out', 6: 'held off after repeated crashes'}
 SENSOR_BITS = {0: 'oil pressure', 1: 'fuel pressure', 2: 'meth pressure', 3: 'boost reference', 4: 'intake air temp',
                5: 'engine bay temp', 6: 'ambient temp', 7: 'cabin temp'}
-EVENT_SOURCES = {0x102: 'taillights', 0x302: 'water/meth', 0x308: 'knock'}
+EVENT_SOURCES = {0x102: 'taillights', 0x302: 'water/meth', 0x308: 'knock', 0x315: 'engine sensor knock'}
 # CustomTaillights src/faults.h
 TAILLIGHT_FAULTS = {1: 'running hot', 2: 'too hot: lights cut back', 3: 'CAN bus off', 4: 'a light input was on at start-up',
                     5: 'restarted by a watchdog', 6: 'crashed and restarted', 7: 'restarted after a supply dip (brownout)'}

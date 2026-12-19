@@ -10,7 +10,7 @@
   const absent = {value: null, quality: 'unavailable'};
   const qualityNames = {live: 'Live', stale: 'Stale', unavailable: 'No signal', fault: 'Fault'};
   const instrumentCards = [...document.querySelectorAll('[data-signal]')];
-  const moduleNames = {taillights: 'LIGHTING', comfort: 'COMFORT', watermeth: 'WATER / METH', knock: 'KNOCK'};
+  const moduleNames = {taillights: 'LIGHTING', comfort: 'COMFORT', watermeth: 'WATER / METH', engine_sensors: 'ENGINE SENSORS', knock: 'KNOCK'};
   for (const [name, label] of Object.entries(moduleNames)) {
     const tag = document.createElement('span'); tag.className = 'module-tag'; tag.dataset.module = name;
     const title = document.createElement('span'); title.textContent = label;
@@ -179,11 +179,11 @@
     const engineRunning = Number.isFinite(rpm) && rpm > 0;
     const bad = Object.entries(snapshot.values).filter(([key, v]) => {
       if (key.startsWith('race.') || v.quality !== 'fault') return false;
-      // The water/meth controller's sensors need a running engine before they
+      // The water/meth controller's and the engine sensor module's need a running engine before they
       // raise the generic banner. Keep their actual fault quality in diagnostics.
       // Missing ECU MAP is separate: the Pi already gates that fault on GPS motion.
       const missingMap = key === 'engine.boost_kpa' && (flags & 2);
-      const waterMethSensor = v.source_id === 0x300 || v.source_id === 0x303;
+      const waterMethSensor = v.source_id === 0x300 || v.source_id === 0x303 || v.source_id === 0x313;
       return !waterMethSensor || missingMap || engineRunning;
     }).map(([key]) => sensorName(key));
     // Which sensor: the banner names them (two at most, then how many more), so there is
@@ -383,12 +383,14 @@
   // shows only while it sends them, so the prototype controller's page is as it was.
   function renderMethBoard(linePsi, controls) {
     const volts = live('meth.supply_v');
-    $('meth-board-card').hidden = volts === null;
+    $('meth-board-card').hidden = $('meth-bench-card').hidden = volts === null;
+    $('panel-meth').dataset.board = volts === null ? '' : 'yes';   // Four cards side by side (style.css)
     if (volts === null) return;
-    const amps = live('meth.pump_amps'), keyon = live('meth.keyon');
+    const amps = live('meth.pump_amps'), keyon = live('meth.keyon'), flow = live('meth.board_flow_ml_min');
     const rows = {
       'meth-board-psi': linePsi === null ? 'No sensor reading' : pressureText(linePsi),
       'meth-board-amps': amps === null ? '—' : `${amps.toFixed(1)} A`,
+      'meth-board-flow': flow === null ? 'Not known' : `${Math.round(flow)} ml/min`,
       'meth-board-volts': `${volts.toFixed(1)} V${volts < 6 ? ' · no 12 V (USB only)' : ''}`,
       'meth-board-valve': live('meth.valve_open') ? 'Open' : 'Shut',
       'meth-board-keyon': {PASSED: 'Passed', NO_PRESSURE: 'FAILED: no line pressure', RUNNING: 'Running now',

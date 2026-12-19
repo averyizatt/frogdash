@@ -73,6 +73,7 @@ class ModuleVersionTests(unittest.TestCase):
         self.folder = Path(self.temp.name)
         self.state = State('socketcan', clock=lambda: 100.0)
         self.module = ModuleFirmware(self.state, self.folder, 'watermeth', 'Water/meth controller', 3)
+        self.module.choose('prototype')
 
     def publish(self, build, version=None):
         image = bytes(range(256)) * 4
